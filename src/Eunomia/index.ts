@@ -15,6 +15,7 @@ export default class Eunomia {
     Mabueth.on_tick = () => {
       Kali.update()
       Legion.update()
+      Xenon.compute()
       Xenon.render()
     }
   }

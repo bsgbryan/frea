@@ -6,13 +6,49 @@ import Yggdrasil  from "@/Yggdrasil"
 
 import { VPM } from "@/Xenon/settings"
 
-import { RenderDimensions } from "@/Mabeuth/types"
-import {
+import type { RenderDimensions } from "@/Mabeuth/types"
+import type {
   InstancedRenderEncoding,
   RenderEncoding,
   ShaderBuffers,
   ShadersSources,
 } from "@/Xenon/types"
+
+type Reader = {
+  buffer?:  number
+  callback: CallableFunction
+  data:     GPUAllowSharedBufferSource
+}
+
+type Buf = {
+  data:    GPUAllowSharedBufferSource
+  name:    string
+  reader?: Reader
+  usage:   number
+}
+
+type Stage = {
+  compute?: {
+    buffers?: Buf[],
+    shader:   string,
+  }
+}
+
+type Data = {
+  destination: Reader
+  source:      GPUAllowSharedBufferSource
+}
+
+type Foo = {
+  bind_groups: GPUBindGroup[]
+  data?:       Data[]
+  pipeline:    GPUComputePipeline
+}
+
+const {
+  MAP_READ,
+  COPY_DST,
+} = GPUBufferUsage
 
 /**
  * Manages all rendering
@@ -50,6 +86,8 @@ export default class Xenon {
   static #default_bind_group_layout_descriptor: GPUBindGroupLayoutDescriptor
 
   static #default_render_pipeline_layout: GPUPipelineLayout
+
+  static #compute_pipelines: Map<string, Foo> = new Map()
 
   /**
    * The main camera used to render the scene
@@ -179,7 +217,7 @@ export default class Xenon {
    * This is especially problematic if/when the _layout_ of the data is identical while the _semantics_ (or meaning) of the data is different.
    */
   static create_vertex_buffer(
-    items: Float32Array,
+    items: GPUAllowSharedBufferSource,
     index: number,
     offset = 0,
     usage  = GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
@@ -216,6 +254,64 @@ export default class Xenon {
     buffer.unmap()
 
     this.#index_buffers[index] = buffer
+  }
+
+  static register(
+    name:   string,
+    stages: Stage[],
+  ) {
+    for (const s of stages) {
+      if (s.compute) {
+        const descriptor: GPUComputePipelineDescriptor = {
+          label: name,
+          layout: 'auto',
+          compute: {
+            module: this.#device?.createShaderModule({ code: s.compute.shader })
+          }
+        }
+
+        const pipeline = this.#device?.createComputePipeline(descriptor)
+
+        const data: Data[] = []
+
+        for (const [i, b] of (s.compute?.buffers ?? []).entries()) {
+          
+          if (b.reader) {
+            readers.push({ ...b.reader, buffer: i })
+            readable.push(this.#device.createBuffer({
+              label: `${name} -> buffer::${b.name}.READ`,
+              size: b.reader.data.byteLength,
+              usage: MAP_READ | COPY_DST,
+            }))
+          }
+
+          const buff = this.#device.createBuffer({
+            label: `${name} -> buffer::${b.name}`,
+            size: b.data.byteLength,
+            usage: b.usage,
+          })
+
+          data.push(buff)
+
+          this.#device.queue.writeBuffer(buff, 0, b.data)
+        }
+
+        const bindGroup = this.#device.createBindGroup({
+          label: `${name} -> bind group`,
+          layout: pipeline.getBindGroupLayout(0),
+          entries: buffers.map((b, i) => ({
+            binding: i,
+            resource: b,
+          })),
+        })
+
+        this.#compute_pipelines.set(pipeline.label, {
+          bind_groups: [bindGroup],
+          pipeline,
+          data,
+        })
+      }
+    }
   }
 
   /**
@@ -279,7 +375,7 @@ export default class Xenon {
       }
     }
 
-    return this.#device.createRenderPipeline(descriptor)
+    return this.#device?.createRenderPipeline(descriptor)
   }
 
   /**
@@ -358,6 +454,29 @@ export default class Xenon {
     this.#render_encodings.push(pass)
 
     return pass
+  }
+
+  static compute() {
+    const encoder = this.#device.createCommandEncoder({
+      label: 'example encoder',
+    })
+    const pass = encoder.beginComputePass({
+      label: 'example compute pass',
+    })
+
+    for (const p of this.#compute_pipelines.values()) {
+      pass.setPipeline(p.pipeline)
+
+      for (const [i, g] of p.bind_groups.entries()) pass.setBindGroup(i, g)
+
+      pass.dispatchWorkgroups(1)
+      pass.end()
+
+      encoder.copyBufferToBuffer(workBuffer, 0, resultBuffer, 0, resultBuffer.size)
+    }
+
+    const commandBuffer = encoder.finish()
+    this.#device.queue.submit([commandBuffer])
   }
 
   /**

@@ -37,7 +37,7 @@ Bun.serve({
   development: true,
 
   async fetch(req) {
-    console.log(req.url)
+    // console.log(req.url)
     if (req.url === 'http://localhost:1138/')
       return new Response(Bun.file(`${process.cwd()}/scratch/index.html`))
 
