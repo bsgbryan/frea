@@ -11,6 +11,20 @@ What does that mean?
 1. Roc has strong opinions:<br>
   _"Simple" and "flexible" are, often, antithetical; whenever this is the case, Roc simplifies things for you and I by making an opinionated decision - meaning that there absolutely is an "Roc's Way"_
 
+# Playing around
+
+```sh
+curl -fsSL https://bun.com/install | bash # Install Bun
+# cd into whatever directory you want for the project
+git@github.com:bsgbryan/roc.git
+cd roc
+bun run roc
+```
+
+With these steps completed, navigate to http://localhost:1138
+
+In the terminal, you'll see Roc compiling all the AssemblyScript files. Once that completes, the app will load in your browser; play, navigate around, have fun!
+
 # Roc's Parts
 
 * **[Athenaeum](./src/Athenaeum):** A colleciton of super-useful things
