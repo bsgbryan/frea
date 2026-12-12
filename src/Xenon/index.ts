@@ -260,58 +260,58 @@ export default class Xenon {
     name:   string,
     stages: Stage[],
   ) {
-    for (const s of stages) {
-      if (s.compute) {
-        const descriptor: GPUComputePipelineDescriptor = {
-          label: name,
-          layout: 'auto',
-          compute: {
-            module: this.#device?.createShaderModule({ code: s.compute.shader })
-          }
-        }
+    // for (const s of stages) {
+    //   if (s.compute) {
+    //     const descriptor: GPUComputePipelineDescriptor = {
+    //       label: name,
+    //       layout: 'auto',
+    //       compute: {
+    //         module: this.#device?.createShaderModule({ code: s.compute.shader })
+    //       }
+    //     }
 
-        const pipeline = this.#device?.createComputePipeline(descriptor)
+    //     const pipeline = this.#device?.createComputePipeline(descriptor)
 
-        const data: Data[] = []
+    //     const data: Data[] = []
 
-        for (const [i, b] of (s.compute?.buffers ?? []).entries()) {
+    //     for (const [i, b] of (s.compute?.buffers ?? []).entries()) {
           
-          if (b.reader) {
-            readers.push({ ...b.reader, buffer: i })
-            readable.push(this.#device.createBuffer({
-              label: `${name} -> buffer::${b.name}.READ`,
-              size: b.reader.data.byteLength,
-              usage: MAP_READ | COPY_DST,
-            }))
-          }
+    //       if (b.reader) {
+    //         readers.push({ ...b.reader, buffer: i })
+    //         readable.push(this.#device.createBuffer({
+    //           label: `${name} -> buffer::${b.name}.READ`,
+    //           size: b.reader.data.byteLength,
+    //           usage: MAP_READ | COPY_DST,
+    //         }))
+    //       }
 
-          const buff = this.#device.createBuffer({
-            label: `${name} -> buffer::${b.name}`,
-            size: b.data.byteLength,
-            usage: b.usage,
-          })
+    //       const buff = this.#device.createBuffer({
+    //         label: `${name} -> buffer::${b.name}`,
+    //         size: b.data.byteLength,
+    //         usage: b.usage,
+    //       })
 
-          data.push(buff)
+    //       data.push(buff)
 
-          this.#device.queue.writeBuffer(buff, 0, b.data)
-        }
+    //       this.#device.queue.writeBuffer(buff, 0, b.data)
+    //     }
 
-        const bindGroup = this.#device.createBindGroup({
-          label: `${name} -> bind group`,
-          layout: pipeline.getBindGroupLayout(0),
-          entries: buffers.map((b, i) => ({
-            binding: i,
-            resource: b,
-          })),
-        })
+    //     const bindGroup = this.#device.createBindGroup({
+    //       label: `${name} -> bind group`,
+    //       layout: pipeline.getBindGroupLayout(0),
+    //       entries: buffers.map((b, i) => ({
+    //         binding: i,
+    //         resource: b,
+    //       })),
+    //     })
 
-        this.#compute_pipelines.set(pipeline.label, {
-          bind_groups: [bindGroup],
-          pipeline,
-          data,
-        })
-      }
-    }
+    //     this.#compute_pipelines.set(pipeline.label, {
+    //       bind_groups: [bindGroup],
+    //       pipeline,
+    //       data,
+    //     })
+    //   }
+    // }
   }
 
   /**
@@ -457,26 +457,26 @@ export default class Xenon {
   }
 
   static compute() {
-    const encoder = this.#device.createCommandEncoder({
-      label: 'example encoder',
-    })
-    const pass = encoder.beginComputePass({
-      label: 'example compute pass',
-    })
+    // const encoder = this.#device.createCommandEncoder({
+    //   label: 'example encoder',
+    // })
 
-    for (const p of this.#compute_pipelines.values()) {
-      pass.setPipeline(p.pipeline)
+    // for (const p of this.#compute_pipelines.values()) {
+    //   const pass = encoder.beginComputePass({
+    //     label: 'example compute pass',
+    //   })
+    //   pass.setPipeline(p.pipeline)
 
-      for (const [i, g] of p.bind_groups.entries()) pass.setBindGroup(i, g)
+    //   for (const [i, g] of p.bind_groups.entries()) pass.setBindGroup(i, g)
 
-      pass.dispatchWorkgroups(1)
-      pass.end()
+    //   pass.dispatchWorkgroups(1)
+    //   pass.end()
 
-      encoder.copyBufferToBuffer(workBuffer, 0, resultBuffer, 0, resultBuffer.size)
-    }
+    //   // encoder.copyBufferToBuffer(workBuffer, 0, resultBuffer, 0, resultBuffer.size)
+    // }
 
-    const commandBuffer = encoder.finish()
-    this.#device.queue.submit([commandBuffer])
+    // const commandBuffer = encoder.finish()
+    // this.#device.queue.submit([commandBuffer])
   }
 
   /**
@@ -504,15 +504,14 @@ export default class Xenon {
     this.#device.queue.writeBuffer(c.buffer, 0, vpm)
 
     const encoder = this.#device.createCommandEncoder()
-    const pass    = encoder.beginRenderPass({
+    const pass = encoder.beginRenderPass({
       colorAttachments:       this.#color_attachment,
       depthStencilAttachment: this.#depth_stencil,
     })
-
     for (const data of this.#render_encodings) this.#encode(pass, data)
 
     pass.end()
-
+    
     this.#device.queue.submit([encoder.finish()])
 
     Yggdrasil.complete_phase('render')
@@ -522,7 +521,7 @@ export default class Xenon {
   static #encode(
     pass: GPURenderPassEncoder,
     data: RenderEncoding | InstancedRenderEncoding,
-  ): void {
+  ) {
     pass.setPipeline(data.pipeline)
 
     for (const [v, b] of data.buffers.entries()) {
