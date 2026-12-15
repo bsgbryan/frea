@@ -1,5 +1,3 @@
-import { Mesh } from "@/Benzaiten/types"
-
 import { InstancedVertexBufferLayout } from "@/Xenon/helpers"
 import   Xenon                         from "@/Xenon"
 
@@ -9,6 +7,7 @@ import vertex   from '@/Athenaeum/shaders/vertex/ColoredPoint.wgsl'
 import Color from "@/Athenaeum/Color"
 
 import Material from "./Material"
+import { Mesh } from "@/types"
 
 export default class ColoredPoint extends Material {
   static #buffer_layouts = [] as Array<GPUVertexBufferLayout>
@@ -76,7 +75,7 @@ export default class ColoredPoint extends Material {
   }
 
   #refresh_context(): void {
-    Xenon.create_vertex_buffer(this.#sizes,  this.#size_index)
-    Xenon.create_vertex_buffer(this.#colors, this.#color_index)
+    Xenon.create_vertex_buffer(this.#sizes  as GPUAllowSharedBufferSource, this.#size_index)
+    Xenon.create_vertex_buffer(this.#colors as GPUAllowSharedBufferSource, this.#color_index)
   }
 }

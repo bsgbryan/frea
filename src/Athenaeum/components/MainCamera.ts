@@ -9,6 +9,6 @@ export default class MainCamera extends Camera {
   ) {
     super(x, y, z)
 
-    Xenon.main_camera = this
+    Xenon.primary_camera = this
   }
 }

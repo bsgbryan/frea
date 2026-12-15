@@ -5,6 +5,7 @@ import Mabueth    from "@/Mabeuth"
 import Yggdrasil  from "@/Yggdrasil"
 
 import { VPM } from "@/Xenon/settings"
+import { colors } from "@/Xenon/config"
 
 import type { RenderDimensions } from "@/Mabeuth/types"
 import type {
@@ -66,19 +67,19 @@ const {
  * 5. Call {@link Xenon.render | `Xenon.render`}
  */
 export default class Xenon {
+  static device?:        GPUDevice
+  static depth_stencil?: GPURenderPassDepthStencilAttachment
+  static render_target?: GPUTexture
+  static dimensions?:    RenderDimensions
+  static color_attachment: Array<GPURenderPassColorAttachment> = []
+
   static #context?:    GPUCanvasContext | null = undefined
-  static #device?:     GPUDevice               = undefined
   static #format?:     GPUTextureFormat        = undefined
-  static #dimensions?: RenderDimensions        = undefined
 
   static #vertex_buffers:   Array<GPUBuffer> = []
   static #index_buffers:    Array<GPUBuffer> = []
-  static #color_attachment: Array<GPURenderPassColorAttachment> = []
 
-  static #depth_stencil?:   GPURenderPassDepthStencilAttachment = undefined
   static #render_encodings: Array<RenderEncoding>               = []
-
-  static #render_target?: GPUTexture
 
   static #main_camera: MainCamera
 
@@ -89,6 +90,8 @@ export default class Xenon {
 
   static #compute_pipelines: Map<string, Foo> = new Map()
 
+  static #shapes: CallableFunction[] = []
+
   /**
    * The main camera used to render the scene
    *
@@ -97,9 +100,11 @@ export default class Xenon {
    *
    * @readonly
    */
-  static set main_camera(that: MainCamera) {
+  static set primary_camera(that: MainCamera) {
     this.#main_camera = that
   }
+
+  static get primary_camera() { return this.#main_camera }
 
   /**
    * Creates and returns a {@link https://webgpu.rocks/reference/interface/gpubuffer/#idl-gpubuffer | GPUBuffer} using a {@link https://webgpu.rocks/reference/dictionary/gpubufferdescriptor/#idl-gpubufferdescriptor | GPUBufferDescriptor}
@@ -107,7 +112,7 @@ export default class Xenon {
    * @returns A {@link https://webgpu.rocks/reference/interface/gpubuffer/#idl-gpubuffer | GPUBuffer} configured according to the passed GPUBufferDescriptor
    */
   static create_buffer(descriptor: GPUBufferDescriptor): GPUBuffer {
-    return this.#device.createBuffer(descriptor)
+    return this.device.createBuffer(descriptor)
   }
 
   /**
@@ -116,7 +121,7 @@ export default class Xenon {
    * @returns A {@link https://webgpu.rocks/reference/interface/gpubindgroup/#idl-gpubindgroup | GPUBindGroup} created using the passed `entries` and Xenon's default bind ground layout
    */
   static create_bind_group(entries: Array<GPUBindGroupEntry>): GPUBindGroup {
-    return this.#device.createBindGroup({
+    return this.device.createBindGroup({
       entries,
       layout: this.#default_bind_group_layout,
     })
@@ -139,27 +144,27 @@ export default class Xenon {
    * @throws **Unable to get WebGPU context** if the browser does not support WebGPU
    */
   static async init() {
-    this.#dimensions = Mabueth.dimensions
+    this.dimensions = Mabueth.dimensions
 
     const adapter = await navigator.gpu.requestAdapter()
     if (!adapter) throw new Error('No appropriate GPUAdapter found')
 
-    this.#device = await adapter.requestDevice()
+    this.device = await adapter.requestDevice()
     this.#context = Mabueth.context
 
     if (this.#context) {
       this.#format = navigator.gpu.getPreferredCanvasFormat()
 
       this.#context.configure({
-        device: this.#device,
+        device: this.device,
         format: this.#format,
         alphaMode: 'premultiplied',
       })
 
-      this.#device.lost.then(details => console.error('WebGPU device was lost', { details }))
+      this.device.lost.then(details => console.error('WebGPU device was lost', { details }))
 
-      this.#render_target = this.#device.createTexture({
-        size: [this.#dimensions.width, this.#dimensions.height, 1],
+      this.render_target = this.device.createTexture({
+        size: [this.dimensions.width, this.dimensions.height, 1],
         format: this.#format,
         usage: GPUTextureUsage.RENDER_ATTACHMENT,
       })
@@ -170,16 +175,16 @@ export default class Xenon {
       this.#default_bind_group_layout_descriptor = {
         entries: [{
           binding: 0, // camera uniforms
-          visibility: GPUShaderStage.VERTEX,
+          visibility: GPUShaderStage.VERTEX | GPUShaderStage.COMPUTE,
           buffer: {},
         }]
       }
 
-      this.#default_bind_group_layout = this.#device.createBindGroupLayout(
+      this.#default_bind_group_layout = this.device.createBindGroupLayout(
         this.#default_bind_group_layout_descriptor
       )
 
-      this.#default_render_pipeline_layout = this.#device.createPipelineLayout({
+      this.#default_render_pipeline_layout = this.device.createPipelineLayout({
         bindGroupLayouts: [this.#default_bind_group_layout]
       })
     }
@@ -190,16 +195,35 @@ export default class Xenon {
    * Reinitializes rendering resources when the available rendering area size changes
    */
   static refresh_render_target_size_and_scale() {
-    if (this.#dimensions) {
-      this.#dimensions.height = Mabueth.dimensions.height
-      this.#dimensions.width  = Mabueth.dimensions.width
+    if (this.dimensions) {
+      this.dimensions.height = Mabueth.dimensions.height
+      this.dimensions.width  = Mabueth.dimensions.width
 
-      if (this.#render_target !== undefined)
-        this.#render_target.destroy()
+      if (this.render_target !== undefined)
+        this.render_target.destroy()
 
       this.#define_depth_stencil()
     }
     else throw new Error('No #target, cannot resize')
+  }
+
+  /**
+   * Coming soon...
+   */
+  static create_shape_buffer(
+    size: number,
+    index: number,
+    offset = 0,
+    usage  = GPUBufferUsage.VERTEX | GPUBufferUsage.STORAGE,
+  ): void {
+    const buffer = this.device.createBuffer({ size, usage })
+
+    // if (buffer) {
+    //   this.#device.queue.writeBuffer(buffer, offset, items)
+
+    //   this.#vertex_buffers[index] = buffer
+    // }
+    // else throw new Error("Couldn't create vertex buffer")
   }
 
   /**
@@ -222,13 +246,13 @@ export default class Xenon {
     offset = 0,
     usage  = GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
   ): void {
-    const buffer = this.#device.createBuffer({
+    const buffer = this.device.createBuffer({
       size: items.byteLength,
       usage,
     })
 
     if (buffer) {
-      this.#device.queue.writeBuffer(buffer, offset, items)
+      this.device.queue.writeBuffer(buffer, offset, items)
 
       this.#vertex_buffers[index] = buffer
     }
@@ -243,7 +267,7 @@ export default class Xenon {
     const pad     = items.length % Uint16Array.BYTES_PER_ELEMENT,
           content = items.length * Uint16Array.BYTES_PER_ELEMENT,
           padding = pad          * Uint16Array.BYTES_PER_ELEMENT,
-          buffer  = this.#device.createBuffer({
+          buffer  = this.device.createBuffer({
             size: content + padding,
             usage,
             mappedAtCreation: true,
@@ -256,62 +280,8 @@ export default class Xenon {
     this.#index_buffers[index] = buffer
   }
 
-  static register(
-    name:   string,
-    stages: Stage[],
-  ) {
-    // for (const s of stages) {
-    //   if (s.compute) {
-    //     const descriptor: GPUComputePipelineDescriptor = {
-    //       label: name,
-    //       layout: 'auto',
-    //       compute: {
-    //         module: this.#device?.createShaderModule({ code: s.compute.shader })
-    //       }
-    //     }
-
-    //     const pipeline = this.#device?.createComputePipeline(descriptor)
-
-    //     const data: Data[] = []
-
-    //     for (const [i, b] of (s.compute?.buffers ?? []).entries()) {
-          
-    //       if (b.reader) {
-    //         readers.push({ ...b.reader, buffer: i })
-    //         readable.push(this.#device.createBuffer({
-    //           label: `${name} -> buffer::${b.name}.READ`,
-    //           size: b.reader.data.byteLength,
-    //           usage: MAP_READ | COPY_DST,
-    //         }))
-    //       }
-
-    //       const buff = this.#device.createBuffer({
-    //         label: `${name} -> buffer::${b.name}`,
-    //         size: b.data.byteLength,
-    //         usage: b.usage,
-    //       })
-
-    //       data.push(buff)
-
-    //       this.#device.queue.writeBuffer(buff, 0, b.data)
-    //     }
-
-    //     const bindGroup = this.#device.createBindGroup({
-    //       label: `${name} -> bind group`,
-    //       layout: pipeline.getBindGroupLayout(0),
-    //       entries: buffers.map((b, i) => ({
-    //         binding: i,
-    //         resource: b,
-    //       })),
-    //     })
-
-    //     this.#compute_pipelines.set(pipeline.label, {
-    //       bind_groups: [bindGroup],
-    //       pipeline,
-    //       data,
-    //     })
-    //   }
-    // }
+  static register(callback: CallableFunction) {
+    this.#shapes.push(callback)
   }
 
   /**
@@ -357,7 +327,7 @@ export default class Xenon {
       descriptor.vertex = {
         buffers: buffers?.vertex.layouts,
         entryPoint: 'main',
-        module: this.#device.createShaderModule({
+        module: this.device.createShaderModule({
           label: `RenderPipeline(${name}).shader(vertex)`,
           code: shaders.vertex,
         }),
@@ -367,7 +337,7 @@ export default class Xenon {
     if (shaders.fragment) {
       descriptor.fragment = {
         entryPoint: 'main',
-        module: this.#device.createShaderModule({
+        module: this.device.createShaderModule({
           label: `RenderPipeline(${name}).shader(fragment)`,
           code: shaders.fragment,
         }),
@@ -375,7 +345,7 @@ export default class Xenon {
       }
     }
 
-    return this.#device?.createRenderPipeline(descriptor)
+    return this.device?.createRenderPipeline(descriptor)
   }
 
   /**
@@ -456,7 +426,7 @@ export default class Xenon {
     return pass
   }
 
-  static compute() {
+  static compute(delta: number) {
     // const encoder = this.#device.createCommandEncoder({
     //   label: 'example encoder',
     // })
@@ -482,37 +452,40 @@ export default class Xenon {
   /**
    * Iterate over all cached render encodings, rendering their contents using the main camera's view projection matrix
    */
-  static render() {
+  static render(delta: number) {
     Yggdrasil.start_phase('render')
 
-    this.#color_attachment[0].view = this.#context.getCurrentTexture().createView()
+    this.color_attachment[0].view = this.#context.getCurrentTexture().createView()
 
     const c   = this.#main_camera,
           vpm = new Float32Array([
             ...view_projection_matrix(
-              this.#dimensions.width / this.#dimensions.height,
+              this.dimensions.width / this.dimensions.height,
               this.#main_camera.position,
               this.#main_camera.target,
               VPM.FieldOfView,
               VPM.NearPlane,
               VPM.FarPlane,
             ),
-            this.#dimensions.width,
-            this.#dimensions.height,
+            this.dimensions.width,
+            this.dimensions.height,
           ])
 
-    this.#device.queue.writeBuffer(c.buffer, 0, vpm)
+    this.device.queue.writeBuffer(c.buffer, 0, vpm)
 
-    const encoder = this.#device.createCommandEncoder()
+    const encoder = this.device.createCommandEncoder()
+
     const pass = encoder.beginRenderPass({
-      colorAttachments:       this.#color_attachment,
-      depthStencilAttachment: this.#depth_stencil,
+      colorAttachments:       this.color_attachment,
+      depthStencilAttachment: this.depth_stencil,
     })
     for (const data of this.#render_encodings) this.#encode(pass, data)
 
     pass.end()
-    
-    this.#device.queue.submit([encoder.finish()])
+
+    const encoded = this.#shapes.map(s => s(delta))
+
+    this.device.queue.submit([encoder.finish(), ...encoded])
 
     Yggdrasil.complete_phase('render')
   }
@@ -539,10 +512,10 @@ export default class Xenon {
   }
 
   static #register_color_attachment(
-    clear_value: GPUColor = { r: 0.2, g: 0.247, b: 0.314, a: 1.0 }
+    clear_value: GPUColor = colors.clear
   ) {
-    this.#color_attachment.push({
-      view:       this.#render_target.createView(),
+    this.color_attachment.push({
+      view:       this.render_target.createView(),
       clearValue: clear_value,
       loadOp:    'clear',
       storeOp:   'store'
@@ -550,20 +523,21 @@ export default class Xenon {
   }
 
   static #define_depth_stencil() {
-    if (this.#dimensions && this.#device) {
+    if (this.dimensions && this.device) {
       const spec: GPUTextureDescriptor = {
-        size: [this.#dimensions.width, this.#dimensions.height, 1],
+        label: "Depth stencil",
+        size: [this.dimensions.width, this.dimensions.height, 1],
         format: 'depth24plus',
         usage: GPUTextureUsage.RENDER_ATTACHMENT
       }
 
-      this.#depth_stencil = {
-        view: this.#device.createTexture(spec).createView(),
+      this.depth_stencil = {
+        view: this.device.createTexture(spec).createView(),
         depthClearValue: 1.0,
         depthLoadOp: 'clear',
         depthStoreOp: 'store',
       }
     }
-    else throw new Error('No #target or #device, cannot define depth stencil')
+    // else throw new Error('No #target or #device, cannot define depth stencil')
   }
 }

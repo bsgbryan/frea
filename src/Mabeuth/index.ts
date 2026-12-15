@@ -27,7 +27,7 @@ import Controller from "@/Mabeuth/Controller"
 declare const document: Document
 declare const window:   Window
 
-declare function requestAnimationFrame(callback: () => void): void
+declare function requestAnimationFrame(callback: (delta: number) => void): void
 
 declare class ResizeObserver {
   constructor(callback: () => void)
@@ -139,9 +139,9 @@ export default class Mabueth {
     })
   }
 
-  static set on_tick(callback: () => void) {
-    const loop = () => {
-      callback()
+  static set on_tick(callback: (delta: number) => void) {
+    const loop = (delta: number) => {
+      callback(delta)
       requestAnimationFrame(loop)
     }
 

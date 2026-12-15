@@ -12,11 +12,11 @@ export default class Eunomia {
 
     Finesse.init()
 
-    Mabueth.on_tick = () => {
-      Kali.update()
-      Legion.update()
-      Xenon.compute()
-      Xenon.render()
+    Mabueth.on_tick = (delta: number) => {
+      Kali.update(delta)
+      Legion.update(delta)
+      Xenon.compute(delta)
+      Xenon.render(delta)
     }
   }
 }

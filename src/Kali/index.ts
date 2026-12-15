@@ -27,7 +27,7 @@ export default class Kali {
   /**
    * Updates the scaled and unscaled seconds between engine ticks
    */
-  static update(): void {
+  static update(delta: number): void {
     this.#last_tick = this.#tick
     this.#tick      = performance.now()
 

@@ -128,7 +128,7 @@ export default class Legion {
    * updates all Systems, then destroys any Entities that were marked
    * for removal.
    */
-  static update(): void {
+  static update(delta: number): void {
     Yggdrasil.start_phase('ecs')
 
     // Update all systems. (Later, we'll add a way to specify the
