@@ -1,5 +1,3 @@
-// import { Transform } from "../types"
-
 import compute  from '@/Athenaeum/shaders/compute/Cube.wgsl'
 import fragment from '@/Athenaeum/shaders/fragment/Cube.wgsl'
 import vertex   from '@/Athenaeum/shaders/vertex/Cube.wgsl'
