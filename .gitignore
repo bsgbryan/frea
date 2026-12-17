@@ -4,3 +4,6 @@ compiled
 bun.lockb
 
 .DS_Store
+
+cert.pem
+key.pem

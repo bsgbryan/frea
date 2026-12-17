@@ -1,3 +1,5 @@
+import { networkInterfaces } from "node:os"
+
 const transpile = async (path: string) => {
 	const trans   = new Bun.Transpiler(),
       	content = Bun.file(path)
@@ -37,18 +39,32 @@ const transpile = async (path: string) => {
   else return new Response(`Couldn't find ${path}`, { status: 404 })
 }
 
+const local_ip = () => {
+  const nets = networkInterfaces();
+  for (const name of Object.keys(nets)) {
+    for (const net of nets[name] ?? [])
+      if (net.family === "IPv4" && !net.internal) return net.address
+  }
+  return "localhost"
+}
+
 Bun.serve({
   development: true,
 
+  tls: {
+    key: Bun.file("./key.pem"),
+    cert: Bun.file("./cert.pem"),
+  },
+
   async fetch(req) {
-    if (req.url === 'http://localhost:1138/')
+    if (req.url.endsWith(`${local_ip()}:1138/`) || req.url.endsWith('localhost:1138/'))
       return new Response(Bun.file(`${process.cwd()}/scratch/index.html`))
 
     if (req.url.endsWith('.ts')) {
       return await transpile(`${process.cwd()}${new URL(req.url).pathname}`)
     }
     else if (req.url.endsWith('favicon.ico'))
-      return new Response(Bun.file(`${process.cwd()}/scratch/bird.jpg`))
+      return new Response('OHAI')
     else if (req.url.includes('/build/')) {
       return new Response(Bun.file(`${process.cwd()}${new URL(req.url).pathname}`))
     }
