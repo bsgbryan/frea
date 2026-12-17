@@ -5,12 +5,6 @@ import fragment from '@/Athenaeum/shaders/fragment/Cube.wgsl'
 import vertex   from '@/Athenaeum/shaders/vertex/Cube.wgsl'
 
 import Xenon from "@/Xenon"
-import { attachment } from "@/Xenon/config"
-
-// type CubeParams = {
-//   transform: Transform
-//   device:    GPUDevice
-// }
 
 export default () => {
   const cubeBuffer = Xenon.device.createBuffer({
