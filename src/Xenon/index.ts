@@ -21,20 +21,6 @@ type Reader = {
   data:     GPUAllowSharedBufferSource
 }
 
-type Buf = {
-  data:    GPUAllowSharedBufferSource
-  name:    string
-  reader?: Reader
-  usage:   number
-}
-
-type Stage = {
-  compute?: {
-    buffers?: Buf[],
-    shader:   string,
-  }
-}
-
 type Data = {
   destination: Reader
   source:      GPUAllowSharedBufferSource
@@ -45,11 +31,6 @@ type Foo = {
   data?:       Data[]
   pipeline:    GPUComputePipeline
 }
-
-const {
-  MAP_READ,
-  COPY_DST,
-} = GPUBufferUsage
 
 /**
  * Manages all rendering
@@ -73,6 +54,8 @@ export default class Xenon {
   static dimensions?:    RenderDimensions
   static color_attachment: Array<GPURenderPassColorAttachment> = []
 
+  static #features: GPUFeatureName[] = []
+
   static #context?:    GPUCanvasContext | null = undefined
   static #format?:     GPUTextureFormat        = undefined
 
@@ -87,8 +70,6 @@ export default class Xenon {
   static #default_bind_group_layout_descriptor: GPUBindGroupLayoutDescriptor
 
   static #default_render_pipeline_layout: GPUPipelineLayout
-
-  static #compute_pipelines: Map<string, Foo> = new Map()
 
   static #shapes: CallableFunction[] = []
 
@@ -105,6 +86,8 @@ export default class Xenon {
   }
 
   static get primary_camera() { return this.#main_camera }
+
+  static get available_features() { return this.#features }
 
   /**
    * Creates and returns a {@link https://webgpu.rocks/reference/interface/gpubuffer/#idl-gpubuffer | GPUBuffer} using a {@link https://webgpu.rocks/reference/dictionary/gpubufferdescriptor/#idl-gpubufferdescriptor | GPUBufferDescriptor}
@@ -149,7 +132,10 @@ export default class Xenon {
     const adapter = await navigator.gpu.requestAdapter()
     if (!adapter) throw new Error('No appropriate GPUAdapter found')
 
-    this.device = await adapter.requestDevice()
+    const supportsSubgroups = adapter.features.has('subgroups');
+    const requiredFeatures = supportsSubgroups ? ['subgroups' as GPUFeatureName] : [];
+    this.device = await adapter.requestDevice({ requiredFeatures })
+    this.#features = requiredFeatures
     this.#context = Mabueth.context
 
     if (this.#context) {
@@ -483,11 +469,13 @@ export default class Xenon {
 
     pass.end()
 
-    const encoded = this.#shapes.map(s => s(delta))
-
-    this.device.queue.submit([encoder.finish(), ...encoded])
+    this.device.queue.submit([encoder.finish()])
+    const shapes = this.#shapes.map(s => s(delta))
 
     Yggdrasil.complete_phase('render')
+
+    const debug = shapes.map(s => Object.entries(s.debug).map(([k, v]) => `<dt>${k}</dt><dd>${v.toLocaleString()}</dd>`).join('')).join('')
+    document.getElementById('stats').innerHTML =`<dl>${debug}</dl>`
   }
 
   // TODO: See about refactoring so that all this is done prior to rendering
