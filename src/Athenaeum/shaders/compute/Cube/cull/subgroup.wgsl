@@ -18,7 +18,7 @@ fn subgroupPrefixCount(ballot: vec4<u32>, laneId: u32) -> u32 {
 
 @compute @workgroup_size(64)
 fn subgroup_main(
-  @builtin(global_invocation_id) globalId: vec3<u32>,
+  @builtin(  global_invocation_id) globalId: vec3<u32>,
   @builtin(subgroup_invocation_id) laneId: u32
 ) {
   let idx = globalId.x;
@@ -55,17 +55,17 @@ fn subgroup_main(
     countOneBits(ballot.z) +
     countOneBits(ballot.w);
 
-  // If no cubes in this entire subgroup are visible, exit immediately
-  if (totalVisibleInSubgroup == 0u) {
-    return;
-  }
-
   // 3. One atomicAdd per subgroup instead of one per thread
   var baseOffset = 0u;
   if (subgroupElect()) {
     baseOffset = atomicAdd(&drawArgs.instanceCount, totalVisibleInSubgroup);
   }
   baseOffset = subgroupBroadcastFirst(baseOffset);
+
+  // If no cubes in this entire subgroup are visible, exit immediately
+  if (totalVisibleInSubgroup == 0u) {
+    return;
+  }
 
   // 4. Write surviving cube to its exact compacted slot
   if (isVisible) {

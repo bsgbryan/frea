@@ -15,23 +15,6 @@ import type {
   ShadersSources,
 } from "@/Xenon/types"
 
-type Reader = {
-  buffer?:  number
-  callback: CallableFunction
-  data:     GPUAllowSharedBufferSource
-}
-
-type Data = {
-  destination: Reader
-  source:      GPUAllowSharedBufferSource
-}
-
-type Foo = {
-  bind_groups: GPUBindGroup[]
-  data?:       Data[]
-  pipeline:    GPUComputePipeline
-}
-
 /**
  * Manages all rendering
  *
@@ -54,6 +37,8 @@ export default class Xenon {
   static dimensions?:    RenderDimensions
   static color_attachment: Array<GPURenderPassColorAttachment> = []
 
+  static #vpm: Float32Array
+
   static #features: GPUFeatureName[] = []
 
   static #context?:    GPUCanvasContext | null = undefined
@@ -62,7 +47,7 @@ export default class Xenon {
   static #vertex_buffers:   Array<GPUBuffer> = []
   static #index_buffers:    Array<GPUBuffer> = []
 
-  static #render_encodings: Array<RenderEncoding>               = []
+  static #render_encodings: Array<RenderEncoding> = []
 
   static #main_camera: MainCamera
 
@@ -88,6 +73,8 @@ export default class Xenon {
   static get primary_camera() { return this.#main_camera }
 
   static get available_features() { return this.#features }
+
+  static get view_projection_matrix() { return this.#vpm }
 
   /**
    * Creates and returns a {@link https://webgpu.rocks/reference/interface/gpubuffer/#idl-gpubuffer | GPUBuffer} using a {@link https://webgpu.rocks/reference/dictionary/gpubufferdescriptor/#idl-gpubufferdescriptor | GPUBufferDescriptor}
@@ -191,25 +178,6 @@ export default class Xenon {
       this.#define_depth_stencil()
     }
     else throw new Error('No #target, cannot resize')
-  }
-
-  /**
-   * Coming soon...
-   */
-  static create_shape_buffer(
-    size: number,
-    index: number,
-    offset = 0,
-    usage  = GPUBufferUsage.VERTEX | GPUBufferUsage.STORAGE,
-  ): void {
-    const buffer = this.device.createBuffer({ size, usage })
-
-    // if (buffer) {
-    //   this.#device.queue.writeBuffer(buffer, offset, items)
-
-    //   this.#vertex_buffers[index] = buffer
-    // }
-    // else throw new Error("Couldn't create vertex buffer")
   }
 
   /**
@@ -443,16 +411,18 @@ export default class Xenon {
 
     this.color_attachment[0].view = this.#context.getCurrentTexture().createView()
 
-    const c   = this.#main_camera,
+    this.#vpm = view_projection_matrix(
+      this.dimensions.width / this.dimensions.height,
+      this.#main_camera.position,
+      this.#main_camera.target,
+      VPM.FieldOfView,
+      VPM.NearPlane,
+      VPM.FarPlane,
+    )
+
+    const c = this.#main_camera,
           vpm = new Float32Array([
-            ...view_projection_matrix(
-              this.dimensions.width / this.dimensions.height,
-              this.#main_camera.position,
-              this.#main_camera.target,
-              VPM.FieldOfView,
-              VPM.NearPlane,
-              VPM.FarPlane,
-            ),
+            ...this.#vpm,
             this.dimensions.width,
             this.dimensions.height,
           ])
@@ -470,12 +440,12 @@ export default class Xenon {
     pass.end()
 
     this.device.queue.submit([encoder.finish()])
-    const shapes = this.#shapes.map(s => s(delta))
+    const debug = this.#shapes.map(s => s(delta))
 
     Yggdrasil.complete_phase('render')
 
-    const debug = shapes.map(s => Object.entries(s.debug).map(([k, v]) => `<dt>${k}</dt><dd>${v.toLocaleString()}</dd>`).join('')).join('')
-    document.getElementById('stats').innerHTML =`<dl>${debug}</dl>`
+    const stats = debug.map(d => Object.entries(d).map(([k, v]) => `<dt>${k}</dt><dd>${v.toLocaleString()}</dd>`).join('')).join('')
+    document.getElementById('stats').innerHTML =`<dl>${stats}</dl>`
   }
 
   // TODO: See about refactoring so that all this is done prior to rendering

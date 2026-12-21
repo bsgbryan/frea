@@ -1,14 +1,15 @@
-import fragment  from '@/Athenaeum/shaders/fragment/Cube.wgsl'
+import mesh from '@/Athenaeum/shaders/compute/Cube/mesh.wgsl'
+
 import shared    from '@/Athenaeum/shaders/compute/Cube/cull/shared.wgsl'
 import subgroup  from '@/Athenaeum/shaders/compute/Cube/cull/subgroup.wgsl'
 import workgroup from '@/Athenaeum/shaders/compute/Cube/cull/workgroup.wgsl'
-import instance  from '@/Athenaeum/shaders/compute/Cube/instances.wgsl'
-import mesh      from '@/Athenaeum/shaders/compute/Cube/mesh.wgsl'
-import vertex    from '@/Athenaeum/shaders/vertex/Cube.wgsl'
+
+import fragment from '@/Athenaeum/shaders/fragment/Cube.wgsl'
+import vertex   from '@/Athenaeum/shaders/vertex/Cube.wgsl'
 
 import Xenon from "@/Xenon"
 
-import { frustum_planes } from "@/Athenaeum/helpers"
+import { frustum_planes } from '@/Athenaeum/helpers'
 
 export default () => {
   const grid = 140
@@ -20,7 +21,13 @@ export default () => {
     usage:
       GPUBufferUsage.STORAGE  |
       GPUBufferUsage.INDIRECT |
-      GPUBufferUsage.COPY_DST
+      GPUBufferUsage.COPY_DST |
+      GPUBufferUsage.COPY_SRC
+  })
+
+  const statsStagingBuffer = Xenon.device.createBuffer({
+    size: 4,
+    usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
   })
   
   const cubeBuffer = Xenon.device.createBuffer({
@@ -33,13 +40,12 @@ export default () => {
     usage: GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX,
   })
 
+  const uniformBufferSize = 16 + (6 * 16)
   const simUniformBuffer = Xenon.device.createBuffer({
-    size: 112,
+    size:  uniformBufferSize,
     usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
   })
 
-  // This culling code isn't actually used - I'm just keeping it here so it isnt lost
-  // I'll remove it later
   const supports_subgroups = Xenon.available_features.includes('subgroups')
   const cull = supports_subgroups ? `enable subgroups;\n\n${shared}\n\n${subgroup}` : `${shared}\n\n${workgroup}`
 
@@ -58,7 +64,7 @@ export default () => {
       { binding: 1, resource: { buffer: indirectBuffer } },
       { binding: 2, resource: { buffer: simUniformBuffer } },
     ],
-  });
+  })
 
   const computePipeline = Xenon.device.createComputePipeline({
     layout: 'auto',
@@ -83,22 +89,6 @@ export default () => {
   initPass.dispatchWorkgroups(1)
   initPass.end()
   Xenon.device.queue.submit([initEncoder.finish()])
-
-  const instancePipeline = Xenon.device.createComputePipeline({
-    layout: 'auto',
-    compute: {
-      module: Xenon.device.createShaderModule({ code: instance }),
-      entryPoint: 'main',
-    },
-  })
-
-  const instanceBindGroup = Xenon.device.createBindGroup({
-    layout: instancePipeline.getBindGroupLayout(0),
-    entries: [
-      { binding: 0, resource: { buffer: instanceBuffer } },
-      { binding: 1, resource: { buffer: simUniformBuffer } },
-    ],
-  })
 
   const fragmentModule = Xenon.device.createShaderModule({ code: fragment })
   const vertexModule   = Xenon.device.createShaderModule({ code: vertex })
@@ -154,14 +144,16 @@ export default () => {
     ],
   })
 
-  const simData   = new ArrayBuffer(16)
+  const simData   = new ArrayBuffer (uniformBufferSize)
   const simFloats = new Float32Array(simData)
-  const simUints  = new Uint32Array(simData)
+  const simUints  = new Uint32Array (simData)
   simUints[1] = instances
   simUints[2] = grid
 
   const workgroups = Math.ceil(instances / 64)
 
+  let isReadingStats = false
+  let visibleCubes = instances
   let lastFrameTime = performance.now()
   let smoothed = 16.67
 
@@ -170,9 +162,9 @@ export default () => {
     lastFrameTime = delta
     smoothed = (smoothed * 0.9) + (dt * 0.1)
     simFloats[0] = delta * .001
-    frustum_planes(Xenon.primary_camera.buffer, simFloats, 4); // Write 24 floats starting at index 4
-    Xenon.device.queue.writeBuffer(simUniformBuffer, 0, new Float32Array(simFloats))
-    Xenon.device.queue.writeBuffer(indirectBuffer,   0, resetIndirectData)
+    frustum_planes(Xenon.view_projection_matrix, simFloats, 4) // Write 24 floats starting at index 4
+    Xenon.device.queue.writeBuffer(simUniformBuffer, 0, simFloats)
+    Xenon.device.queue.writeBuffer(  indirectBuffer, 0, resetIndirectData)
 
     const encoder = Xenon.device.createCommandEncoder()
 
@@ -182,11 +174,14 @@ export default () => {
     cullPass.dispatchWorkgroups(workgroups)
     cullPass.end()
 
-    const instancePass = encoder.beginComputePass()
-    instancePass.setPipeline(instancePipeline)
-    instancePass.setBindGroup(0, instanceBindGroup)
-    instancePass.dispatchWorkgroups(workgroups)
-    instancePass.end()
+    const canCopyStats = !isReadingStats && statsStagingBuffer.mapState === 'unmapped'
+    if (canCopyStats) {
+      encoder.copyBufferToBuffer(
+        indirectBuffer, 4,       // source, sourceOffset (skip vertexCount)
+        statsStagingBuffer, 0,   // destination, destinationOffset
+        4                        // size in bytes (1 x u32)
+      )
+    }
 
     const ca = { ...Xenon.color_attachment[0] }
     ca.loadOp = 'load'
@@ -207,12 +202,27 @@ export default () => {
     renderPass.end()
 
     Xenon.device.queue.submit([encoder.finish()])
+
+    if (canCopyStats) {
+      isReadingStats = true
+      statsStagingBuffer.mapAsync(GPUMapMode.READ).then(() => {
+        const view = new Uint32Array(statsStagingBuffer.getMappedRange())
+        visibleCubes = view[0]
+
+        statsStagingBuffer.unmap()
+        isReadingStats = false
+      }).catch(() => {
+        isReadingStats = false
+      })
+    }
   
+    const culled = instances - visibleCubes
+
     return {
-      debug: {
-        instances,
-        fps: (1000 / smoothed).toFixed(0),
-      }
+      culled,
+      fps: (1000 / smoothed).toFixed(0),
+      instances,
+      percent: ((culled / instances) * 100).toFixed(1)
     }
   }
 }

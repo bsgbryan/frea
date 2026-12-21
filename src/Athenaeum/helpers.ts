@@ -6,7 +6,7 @@ export const clamp = (
 ) => Math.min(Math.max(value, min), max)
 
 export const frustum_planes = (
-  m: GPUBuffer,
+  m: Float32Array,
   outArray: Float32Array<ArrayBuffer> ,
   floatOffset: number,
 ) => {

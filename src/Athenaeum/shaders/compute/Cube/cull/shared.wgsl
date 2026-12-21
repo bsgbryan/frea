@@ -1,5 +1,3 @@
-diagnostic(off, subgroup_uniformity);
-
 struct InstanceData {
   posAndScale: vec4<f32>,
   rotAngles: vec4<f32>,

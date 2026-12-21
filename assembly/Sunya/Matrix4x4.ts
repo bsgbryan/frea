@@ -175,7 +175,7 @@ export function perspective(
   output[ 7] = 0.0
 
   output[ 8] =  0.0
-  output[ 9] =  0
+  output[ 9] =  0.0
   output[10] =  far * inverse
   output[11] = -1.0
 

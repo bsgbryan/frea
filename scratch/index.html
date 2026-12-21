@@ -17,14 +17,31 @@
       left: 1rem;
       border-radius: .25rem;
       width: 15rem;
+      backdrop-filter: blur(1rem);
+      box-shadow: 0 .5rem .75rem rgba(0, 0, 0, .25);
     }
-    #stats dl { color: white }
+    #stats dl {
+      display: grid;
+      grid-template-columns: 7rem 7rem;
+      gap: 1rem;
+      font-family: 'Courier New', Courier, monospace;
+    }
+    #stats dl dt {
+      color: white;
+      text-align: right;
+      margin: 0;
+      padding: 0;
+    }
+    #stats dl dd {
+      color: rgba(255, 255, 255, .8);
+      margin: 0;
+      padding: 0;
+    }
   </style>
   <canvas id="main-render-target" style="height: 100%; width: 100%;"></canvas>
   <div id="stats"></div>
   <script>
     const canvas = document.getElementById('main-render-target')
-
     canvas.height = window.innerHeight
     canvas.width  = window.innerWidth
   </script>
