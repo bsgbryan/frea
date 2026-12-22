@@ -16,6 +16,14 @@ Frea asks a lovely question: how much of a world can we make while it’s runnin
 - Wasm: validate versions, exports/imports, buffer ownership, lengths and checked ranges. Refresh views after memory growth; don’t hold a borrowed result past its lifetime. Test malformed input, stale handles, failed initialization and recovery. Keep untrusted projects out of executable build paths. No implicit network, storage, shell or privileged access.
 - [Frea’s existing TypeScript Legion](src/Legion/README.md) is not the [independent Rust Legion](https://github.com/bsgbryan/legion). Preserve its behavior, users and Maxwell Forbes attribution. No replacement or bridge has been authorized by these instructions. For a future approved integration, Frea owns ordered input, pacing and presentation; compiled Rust owns authoritative gameplay. Use coarse, bounded calls, no per-entity JS callbacks or duplicate game rules. Resume pending work without new input; display only completed results. Treat test exports as fixtures, not a production SDK.
 
+## A window into a world
+
+Bryan Maynard’s goal is for Frea to present a world that can also run without a viewer. In the [proposed Legion roadmap](https://github.com/bsgbryan/legion/wiki/Build-pipeline), Phase 29 designs the world contract before Phase 30 designs the browser host. Treat observation, participation and control as distinct. A camera does not grant input authority. Preserve device events for ordered commands; don’t let a second consumer drain Finesse’s mouse input. A dropped frame must not erase a conversation or change an agent’s decision.
+
+Explore generated geometry, WGSL effects, synthesized sound and music from the same completed facts. Keep visual detail, audio deadlines and gameplay time independent. If a bridge is hidden from a character, a wider camera must not disclose it through an unauthorized view. Compare allowed information and actions across perspectives, not just final positions. These are design goals, not a migration, model integration or new graphics API.
+
+ChatGPT extended this existing guide (`AGENTS.md` at `7f602d6`) at Bryan’s request to document Frea’s intended role. Original guidance only; no code or assets transferred and no change to terms.
+
 ## Rights and provenance before implementation
 
 This `AGENTS.md` is original AI-assisted project guidance requested by Bryan for the existing Frea checkout at `58c1ab6`. It records conventions and proposed safeguards, not a licensing decision. The [package manifest](package.json) says MIT and currently names the package `roc`. That metadata alone does not establish rights to every file or permission to relicense anything. Don’t import HOS or Legion terms.
