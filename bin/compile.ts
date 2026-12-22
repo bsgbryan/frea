@@ -13,7 +13,7 @@ const root = `${process.cwd()}/assembly`
 const compile = async (file: string) => {
   const module = file.substring(root.length + 1, file.length - 3)
 
-  const { error, stderr, stats } = await asc.main([
+  const { error, stderr } = await asc.main([
     file,
     "-o", `${process.cwd()}/compiled/${module}.wasm`,
     "-O3",
@@ -24,10 +24,15 @@ const compile = async (file: string) => {
   ])
 
   if (error) {
-    console.log(`Compilation failed: ${error.message}`)
-    console.log(stderr.toString())
+    console.error(`Compilation failed: ${module}: ${error.message}`)
+    console.error(stderr.toString())
+    process.exitCode = 1
   }
   else {
+    for (const extension of ['wasm', 'js', 'd.ts']) {
+      const output = `compiled/${module}.${extension}`
+      if (!(await stat(output)).size) throw new Error(`Empty compiler output: ${output}`)
+    }
     console.log(`Compiled ${module.replaceAll('/', '::')}`)
   }
 }
@@ -38,8 +43,8 @@ const recurse = async (path: string) => {
   for (const e of await list(path)) {
     const s = await stat(e)
 
-    if      (s.isDirectory())   recurse(e)
-    else if (e.endsWith('.ts')) compile(e)
+    if      (s.isDirectory())   await recurse(e)
+    else if (e.endsWith('.ts')) await compile(e)
   }
 }
 
@@ -48,4 +53,4 @@ await rm(`${process.cwd()}/compiled`, {
   recursive: true,
 })
 
-recurse(root)
+await recurse(root)

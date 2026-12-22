@@ -1,0 +1,93 @@
+# Frea · source and distribution review
+
+**Development only. Do not distribute Frea yet.** Removing AssemblyScript is a prerequisite Bryan Maynard set for distribution, not a substitute for resolving the other items below. `private: true` guards against accidental package publication; it does not control Git access, copies or bundles.
+
+## Decisions and evidence
+
+Bryan identifies Frea (formerly Roc) as his personal project. MayB Games may use it but does not own it. Bryan reports no additional contributors, employment or client claims or agreements affecting Frea, and no AI assistance before working with ChatGPT. He learned from tutorials and articles. These statements inform review; Git authorship, public availability and learning from a source do not by themselves establish permission to redistribute its expression.
+
+- `package.json` declared MIT at `6da5a2e`. Preserve that historical declaration and existing grants wherever applicable. It is not evidence of a blanket license for the checkout. No standalone license text was found in the reviewed tree.
+- Bryan approved **MIT OR Apache-2.0** for new Frea-specific engine and SDK-facing work where he has the rights to grant both choices. Verify authorship, rights, applicable notices and exact paths before applying it. No existing files are relicensed by this policy. No independent Legion or HOS implementation is imported by it.
+- Before release, inventory the actual source and artifacts, review tutorial-derived material including shaders, resolve exceptions, supply applicable license texts and notices, and verify distribution metadata against that inventory. Keep private permissions outside Git. This is a manual decision record, not a completed audit.
+
+## Open items
+
+| Scope | Evidence and next action |
+|---|---|
+| `src/Legion/index.ts`, `src/Legion/types.ts`, `src/Legion/README.md` | The implementation credits Maxwell Forbes’ [article](https://maxwellforbes.com/posts/typescript-ecs-implementation/) and the article links to [the gist](https://gist.github.com/mbforbes/c7bfba0ce62f1a1e6d69f9a8ffd1d828/2179bdc85758438674aacb3a107129528d97824c). Review history including `7aceb09` and `20a9b88`. Bryan did not obtain separate permission. No explicit reuse grant identified in the reviewed material. Keep the credit; resolve the scope and permission or exclude the affected material and verify consumers before distribution. This is not the independent Rust Legion. |
+| `src/Athenaeum/helpers.ts` (`clamp`), used by `src/Athenaeum/Color.ts` | The helper credits the [JS Craft example](https://www.js-craft.io/blog/clamp-numbers-in-javascript/); see `2220ec7`. Bryan did not obtain separate permission. No explicit grant identified. Retain the attribution pending review of the specific expression and any permissions needed. Do not extend this finding to unrelated helpers. |
+| `assembly/`, `bin/compile.ts`, `compiled/`, imports under `src/`, `scratch/` and `test/` | Retain the current development path for now. Before distribution remove AssemblyScript, migrate its consumers and verify that generated bindings and runtime fragments are absent from release outputs. The Rust simulation alone does not replace geometry, camera and math routines. Preserve any applicable notices while using them. |
+| `package.json` and build inputs | Direct installations observed at `d9ed83a`: `@webgpu/types` 0.1.74 (BSD-3-Clause), `assemblyscript` 0.27.37 (Apache-2.0), `bun-types` 1.4.5 (MIT), `typescript` 5.9.3 (Apache-2.0). These are package declarations, not a reproducible lock or a determination of what ships. Review transitive inputs and emitted code independently. |
+
+## What would we have to migrate?
+
+Follow a camera turn. `src/Athenaeum/systems/Update_Camera_and_Target_Positions.ts` reads Finesse input, calls a generated binding and takes two views of its result. Replacing the TypeScript ECS would not remove that binding. Replacing the binding would not settle the ECS credit. Track those two decisions separately.
+
+### Working source inventory
+
+Snapshot: `d9ed83a` plus the preliminary cleanup below, including this record and excluding the removed image. These 109 files are **accounted for, not cleared**. Reproduce the path list with `git ls-files --cached --others --exclude-standard` and count only paths still present on disk. Ignored outputs, historical blobs and installed packages need separate review.
+
+| Paths | Files | Review boundary |
+|---|---:|---|
+| `.gitignore`, `AGENTS.md`, `PROVENANCE.md`, `README.md`, `missing.d.ts`, `package.json`, `tsconfig.json` | 7 | Guidance, declarations and metadata; retain prior grants. |
+| `assembly/` | 13 | Ten compiler inputs, two guides and a compiler project. Migrate code and check generated artifacts. |
+| `bin/` | 2 | `compile.ts` produces bindings; `serve.ts` rewrites imports and serves compiled files. Review both before removing the compiler. |
+| `src/` | 74 | Host, guides and experiments. Includes 11 WGSL shaders under `Athenaeum/shaders/` and four under `life/shaders/`. Tutorial origins remain open, including code without attribution comments. See specific exceptions above. |
+| `scratch/` | 6 | Local examples and HTML, not a distribution allowlist. |
+| `test/` | 7 | Six generated-binding consumers and `Athenaeum/Cube.test.ts`. Review fixtures as well as runtime code. |
+
+`bin/compile.ts` builds each `assembly/<module>.ts` separately. Check `compiled/<module>.{wasm,js,d.ts}` and any bundled copies. The direct `#/` imports at this snapshot are:
+
+| Consumer | Module paths below `assembly/` (omit `.ts`) |
+|---|---|
+| `src/Athenaeum/systems/Update_Camera_and_Target_Positions.ts` | `Athenaeum/systems/Update_Camera_and_Target_Positions` |
+| `src/Xenon/index.ts` | `Xenon/helpers` |
+| `scratch/index.ts` | `Benzaiten/shapes`, `Benzaiten/extract_surface` |
+| `test/Benzaiten/crossings.test.ts` | `Benzaiten/crossings`, `Benzaiten/shapes` |
+| `test/Sunya/Matrix4x4.test.ts` | `Sunya/Matrix4x4`, `Sunya/helpers` |
+| `test/Sunya/Quaternion.test.ts`, `test/Sunya/Vector3D.test.ts` | `Sunya/Quaternion`, `Sunya/Vector3D` respectively |
+| `test/Xenon/helpers.test.ts`, `test/scratch/SIMD.test.ts` | `Xenon/helpers`, `scratch/SIMD` respectively |
+
+To see why the test rows matter, trace `Benzaiten/extract_surface` → `Benzaiten/crossings` → `Benzaiten/shapes` → `Sunya/Vector3D` → `Sunya/helpers`. A module imported directly only by a test can still contribute code to the running example. Check the source graph **and** emitted artifacts; imports alone cannot prove inclusion or removal.
+
+### Local dependency snapshot
+
+Bun 1.4.5, existing installation, not a clean resolution. Following the four declared development roots above through installed package manifests found four more packages:
+
+| Parent | Installed dependency | Declared terms |
+|---|---|---|
+| `assemblyscript` | `binaryen` 116.0.0-nightly.20240114, `long` 5.3.2 | Apache-2.0 each |
+| `bun-types` | `@types/node` 26.6.11 | MIT |
+| `bun-types`, `@types/node` | `undici-types` 8.9.0 | MIT |
+
+Retain AssemblyScript’s `LICENSE` and `NOTICE` and TypeScript’s `LICENSE.txt` and `ThirdPartyNoticeText.txt` for review. No top-level license file was observed in the installed `bun-types` directory; verify upstream terms and notices separately. Package labels do not establish the provenance of generated JavaScript or embedded Wasm runtime code.
+
+**Clean-install trap:** `src/life/index.tsx` (present at `6da5a2e`) imports `solid-js`, absent from `package.json` but installed locally at 1.7.12 with `csstype` 3.1.2 and `seroval` 0.5.1 (all declare MIT). It also references a missing `../lib/buffers` module. Do not turn historical installs into dependencies by locking the whole directory. Decide whether to retain this six-file experiment before changing its build or distribution boundary. This snapshot does not cover unrelated packages left in `node_modules/`.
+
+## Phase 30.0 follow-up (local development only)
+
+Bryan authorized retiring the dormant `src/life/` experiment from `6da5a2e`: `index.tsx`, `style.module.css` and `shaders/{compute,fragment,preamble,vertex}.wgsl`. No other tracked caller was found. The inventory above is the **pre-retirement** snapshot. History remains; no rights are inferred for retired sources. The active tree no longer depends on Solid. Bun 1.4.5 converted the local binary lock in a disposable copy to `bun.lock`; ChatGPT corrected its stale workspace name to `frea` and checked the eight package versions against the snapshot. No packages or license grants added.
+
+At Bryan’s direction ChatGPT extended the existing Frea development and validation paths from `d9ed83a`: browser requirements in `AGENTS.md`, commands and guidance in `package.json` and `README.md`, host/compiler separation in `tsconfig.json` and `bin/compile.ts`, and local checks in `test/browser.py`, `test/browser.js` and `test/worker.js`. Original test orchestration for Frea’s existing suite, not an SDK or a new runtime dependency. The checks use installed browsers, external Selenium (Apache-2.0) and native drivers as development tools only; no tooling is bundled. They exercise the separately built, local Legion `31231cd` verification fixture against its published F29/1 contract without copying Legion sources or distributing Wasm. No access to that diagnostic export belongs in a player view.
+
+Maintenance to existing Athenaeum paths: correct `src/Athenaeum/materials/SimpleVertexColor.ts`’s mesh import, separate the corners and packed draw data of `src/Athenaeum/meshes/Cube.ts` (`c6c9f79`) and extend `test/Athenaeum/Cube.test.ts`. Repair the scratch compute caller `scratch/shapes.ts` and `src/Athenaeum/shapes/Block.ts` (`f1e6b81`) against the existing unchanged `src/Athenaeum/shaders/compute/Block.wgsl`. No new upstream code or artwork; prior source review and distribution restrictions remain. ChatGPT also enabled the existing timing experiment in `test/scratch/SIMD.test.ts` with finite, nonnegative elapsed-time assertions for both bindings. These are AI-assisted local maintenance changes, not retroactive grants.
+
+### Development checks are not release approval
+
+ChatGPT also extended the existing Frea build checks in `bin/review.ts` and `test/review.test.ts` for Bryan’s requested distribution safeguards. These local checks use Bun and the existing decision record; no external implementation or new license boundary. `bun run review` checks selected invariants, not every file’s origin. `bun run review:release` must reject distribution until Bryan separately reviews removal of AssemblyScript and generated fragments, source rights, dependencies, notices and the actual artifact. Never convert a passing development check into release authorization.
+
+At Bryan’s request, ChatGPT corrected diagnostics in the same `test/browser.py` harness and added `pyrightconfig.json` to resolve its existing project-local Selenium installation. No personal editor settings, new dependency or license changes.
+
+The ignored `.browser-tools/` environment (`.gitignore`) holds development-only Python packages and driver executables, not Frea inputs or distribution content. Selenium 4.55.0, ChromeDriver 159.0.8154.112 and geckodriver 0.37.1 were obtained separately via pip and Selenium Manager for local use. SafariDriver is supplied by Apple. Keep these tools outside source and release bundles; do not assume Frea terms apply to them or their dependencies.
+
+## Captain focus study
+
+Bryan Maynard requested a miniature tilt-shift look focused on the ferry captain. ChatGPT extended Xenon’s existing presentation path at `d9ed83a` plus the local Phase 30.0 work: `src/Xenon/{index.ts,TiltShift.ts,focus.ts,tilt_shift.wgsl,README.md}`, `scratch/captain.ts`, `test/Xenon/focus.test.ts`, `test/browser.js`, `test/browser.py`, `README.md` and this record. Original filter, procedural test illustration and checks; no imported art, shader code, game state or new dependencies. `build/captain.png` is an ignored, local rendering of the study. This is Frea-specific development within the existing engine and test suite, not a separate package, grant, or permission to distribute. The source and release review above still applies.
+
+## Phase 30 preliminary cleanup
+
+Bryan requested removal of the downloaded, unused favicon candidate `scratch/bird.jpg` (introduced at `75ba498`, origin and permission not established) and the package rename from `roc` to `frea`. Removing it from the working tree does not erase earlier history. No license is asserted for the image.
+
+From `d9ed83a`, ChatGPT documented Bryan’s decisions in `PROVENANCE.md`, `README.md` and `AGENTS.md`, removed that image, changed `package.json` naming and publication protection, updated the label in `bin/serve.ts` and corrected references in `src/{Eunomia,Finesse,Kali,Mabeuth}/README.md`. These are project maintenance and review notes, not a new runtime component, permission to publish, or a change to earlier grants. No external code or assets added.
+
+ChatGPT extended this review in `PROVENANCE.md` at Bryan’s request using local Git paths, source references and installed manifests, and corrected links in `README.md` and `src/README.md` to the existing AssemblyScript guides. No licensing decision or runtime change follows from that inventory.

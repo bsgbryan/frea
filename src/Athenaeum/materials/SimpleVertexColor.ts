@@ -4,7 +4,7 @@ import vertex   from '@/Athenaeum/shaders/vertex/PositionBasedGradient.wgsl'
 import fragment from '@/Athenaeum/shaders/fragment/SingleColor.wgsl'
 
 import Material from "@/Athenaeum/materials/Material"
-import { Mesh } from "@/Benzaiten/types"
+import type { Mesh } from "@/types"
 
 export default class SimpleVertexColor extends Material {
   static #buffer_layouts = [] as Array<GPUVertexBufferLayout>

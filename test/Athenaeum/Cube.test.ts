@@ -1,4 +1,4 @@
-import Cube from "@/Athenaeum/meshes/Cube"
+import Cube, { corners } from "@/Athenaeum/meshes/Cube"
 import {
   describe,
   expect,
@@ -70,11 +70,37 @@ import {
 // })
 
 describe('Cube', () => {
-  it('does stuff', () => {
+  it('packs twelve outward triangles without padding', () => {
+    const origin = { x: 0, y: 0, z: 0 }
+    const vertices = Cube(origin, { x: 2, y: 2, z: 2 }, origin)
+    expect(vertices.byteLength).toBe(432)
+    const faces = new Map<string, number>()
+    for (let i = 0; i < vertices.length; i += 9) {
+      const [x, y, z, a, b, c, d, e, f] = vertices.subarray(i, i + 9)
+      const nx = (b-y)*(f-z) - (c-z)*(e-y)
+      const ny = (c-z)*(d-x) - (a-x)*(f-z)
+      const nz = (a-x)*(e-y) - (b-y)*(d-x)
+      expect(nx*x + ny*y + nz*z).toBe(4)
+      const key = [nx, ny, nz].join(',')
+      faces.set(key, (faces.get(key) ?? 0) + 1)
+    }
+    expect(faces.size).toBe(6)
+    for (const count of faces.values()) expect(count).toBe(2)
+  })
+
+  it('keeps translated and flat meshes bounded under repeated generation', () => {
+    const origin = { x: 2, y: -3, z: 5 }
+    for (let i = 0; i < 1000; i++) {
+      const mesh = Cube(origin, { x: 4, y: 0, z: 2 }, { x: 0, y: 0, z: 0 })
+      expect(mesh.length).toBe(108)
+      expect(mesh.every((v, j) => j % 3 === 0 ? v === 0 || v === 4 : j % 3 === 1 ? v === -3 : v === 4 || v === 6)).toBe(true)
+    }
+  })
+
+  it('returns eight ordered corners for a unit cube', () => {
     const position = { x: 0, y: 0, z: 0 }
     const scale    = { x: 1, y: 1, z: 1 }
-    const rotation = { x: 0, y: 0, z: 0 }
-    const points = Cube(position, scale, rotation)
+    const points = corners(position, scale)
 
     expect(points.length).toEqual(24)
     expect(points).toEqual(new Float32Array([

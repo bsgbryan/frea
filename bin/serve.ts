@@ -88,4 +88,4 @@ Bun.serve({
   port: 1138,
 })
 
-console.info(`Roc is listening on http://localhost:1138`)
+console.info(`Frea is listening on http://localhost:1138`)

@@ -1,5 +1,6 @@
 import {
   describe,
+  expect,
   test,
 } from "bun:test"
 
@@ -9,7 +10,7 @@ import {
 } from '#/scratch/SIMD'
 
 const harness = (mode: string, fn: () => number): void => {
-  let max = Number.MIN_VALUE,
+  let max = 0,
       min = Number.MAX_VALUE,
       sum = 0
 
@@ -17,6 +18,8 @@ const harness = (mode: string, fn: () => number): void => {
 
   for (let i = 0; i < limit; i++) {
     const time = fn()
+    expect(Number.isFinite(time)).toBe(true)
+    expect(time).toBeGreaterThanOrEqual(0)
 
     if (time > max) max = time
     if (time < min) min = time
@@ -31,11 +34,10 @@ const harness = (mode: string, fn: () => number): void => {
   console.log(`${mode} -> Min:     ${min}`)
 }
 
-// This isn't a unit test, per se. It's more of an experiment.
-describe.skip('scratch', () => {
-  test('SIMD perfomance difference for Quaternion.from_axis_angle', () => {
-    harness('non-SIMD', execute)
-
-    harness('SIMD', execute_simd)
-  })
+// Both paths currently use SIMD. Timings check the bindings, not a speedup.
+describe('scratch', () => {
+  test('both quaternion timing probes return elapsed milliseconds', () => {
+    harness('Quaternion.from_axis_angle (ms)', execute)
+    harness('scratch control (ms)', execute_simd)
+  }, 30000)
 })

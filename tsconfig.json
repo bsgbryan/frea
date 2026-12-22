@@ -1,4 +1,5 @@
 {
+  "exclude": ["assembly", "node_modules", "dist"],
   "compilerOptions": {
     "strict": false,
     "target": "ESNext",
