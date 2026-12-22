@@ -4,6 +4,8 @@ import MainCamera from "@/Athenaeum/components/MainCamera"
 import Mabueth    from "@/Mabeuth"
 import Yggdrasil  from "@/Yggdrasil"
 
+import TiltShift from "@/Xenon/TiltShift"
+import type { Subject } from "@/Xenon/focus"
 import { VPM } from "@/Xenon/settings"
 import { colors } from "@/Xenon/config"
 
@@ -38,6 +40,16 @@ export default class Xenon {
   static color_attachment: Array<GPURenderPassColorAttachment> = []
 
   static #vpm: Float32Array
+  static #lens?: TiltShift
+
+  /** Supply only this frame's visible bounds, projected with the current camera. */
+  static focus_subject?: (matrix: Float32Array) => Subject | null
+
+  static disable_tilt_shift() {
+    this.focus_subject = undefined
+    this.#lens?.dispose()
+    this.#lens = undefined
+  }
 
   static #features: GPUFeatureName[] = []
 
@@ -134,7 +146,12 @@ export default class Xenon {
         alphaMode: 'premultiplied',
       })
 
-      this.device.lost.then(details => console.error('WebGPU device was lost', { details }))
+      this.disable_tilt_shift()
+      const active = this.device
+      active.lost.then(details => {
+        if (this.device === active) this.disable_tilt_shift()
+        console.error('WebGPU device was lost', { details })
+      })
 
       this.render_target = this.device.createTexture({
         size: [this.dimensions.width, this.dimensions.height, 1],
@@ -409,7 +426,8 @@ export default class Xenon {
   static render(delta: number) {
     Yggdrasil.start_phase('render')
 
-    this.color_attachment[0].view = this.#context.getCurrentTexture().createView()
+    const output = this.#context.getCurrentTexture()
+    const destination = output.createView()
 
     this.#vpm = view_projection_matrix(
       this.dimensions.width / this.dimensions.height,
@@ -419,6 +437,11 @@ export default class Xenon {
       VPM.NearPlane,
       VPM.FarPlane,
     )
+
+    const subject = this.focus_subject?.(this.#vpm)
+    if (subject) this.#lens ??= new TiltShift(this.device, this.#format)
+    const scene = subject ? this.#lens.begin(output.width, output.height, subject) : null
+    this.color_attachment[0].view = scene?.view ?? destination
 
     const c = this.#main_camera,
           vpm = new Float32Array([
@@ -438,6 +461,7 @@ export default class Xenon {
     for (const data of this.#render_encodings) this.#encode(pass, data)
 
     pass.end()
+    if (scene) this.#lens.finish(encoder, destination)
 
     this.device.queue.submit([encoder.finish()])
     const debug = this.#shapes.map(s => s(delta))

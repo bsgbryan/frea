@@ -11,29 +11,52 @@ What does that mean?
 1. Frea has strong opinions:<br>
   _"Simple" and "flexible" are, often, antithetical; whenever this is the case, Frea simplifies things for you and I by making an opinionated decision - meaning that there absolutely is an "Frea's Way"_
 
+**Development only.** Frea is not ready for distribution. See the [source and distribution review](PROVENANCE.md) for the AssemblyScript migration and outstanding third-party questions.
+
 # Playing around
 
+How many points does a cube need? Eight corners describe it. But ask the renderer to draw a list of triangles without an index buffer and it needs 36 vertices: six faces, two triangles per face, three vertices per triangle. Try both answers in a local checkout with Bun 1.4.5:
+
 ```sh
-curl -fsSL https://bun.com/install | bash # Install Bun
-# cd into whatever directory you want for the project
-git@github.com:bsgbryan/frea.git
-cd frea
-bun run frea
+bun install --frozen-lockfile --ignore-scripts
+bun test test/Athenaeum/Cube.test.ts
+bun run review
 ```
 
-With these steps completed, navigate to http://localhost:1138
+The install may contact the package registry. The test checks the eight corners and the 432-byte draw buffer separately. The [development review](PROVENANCE.md#development-checks-are-not-release-approval) checks selected safeguards; `bun run review:release` is expected to fail.
 
-In the terminal, you'll see Frea compiling all the AssemblyScript files. Once that completes, the app will load in your browser; play, navigate around, have fun!
+**Before running `bun run check` or `bun run test`, preserve anything you need in `compiled/`.** Both delete and regenerate that directory. `check` runs review, compiles AssemblyScript and checks host TypeScript. `test` recompiles and runs the Bun suite. Neither proves a shader drew the right thing. The interactive `bun run frea` also rebuilds and starts a network-facing development server using local TLS files. Don’t use it for these tests or expose it to an untrusted network.
+
+## A little ferry in focus
+
+Look at the badge on the captain’s hat, then at the cottages on the far bank. The same image is sharp in one place and soft in the other. With the [browser setup](#browser-checks) below, run `bun run test:browsers --preview` to render the [procedural study](scratch/captain.ts) through [Xenon’s tilt-shift pass](src/Xenon/README.md#tilt-shift). This writes or replaces `build/captain.png` locally from Chrome’s GPU readback. The illustration is a camera experiment, **not** the live 3D world. No Legion state drives the picture.
+
+The browser suite also tests the lens without `--preview`. Each browser checks 16 moving-target frames and two 1200 × 750 studies across two lens lifetimes. The 30-second watchdog includes setup, CPU drawing, uploads, readbacks and checks; it is not an estimate of gameplay frame time.
+
+## Browser checks
+
+What if the worker carrying a warning disappears before the warning arrives? `bun run test:browsers` checks the saved world in a fresh worker, then checks actual pixels separately. It runs Google Chrome, Mozilla Firefox and Apple Safari in sequence. A missing or failed browser fails the suite.
+
+Setup for macOS (tested on 27.3 arm64, Python 3.13.3):
+
+1. Install the three browsers in `/Applications`. Enable Safari’s **Allow Remote Automation**, authorize SafariDriver if prompted, and leave Safari closed for its first automated launch. The runner never quits a personal browser.
+2. In Frea, run `python3 -m venv .browser-tools` and `.browser-tools/bin/python -m pip install selenium==4.55.0`. This downloads development tools. Install matching `chromedriver` and `geckodriver` executables in `.browser-tools/bin/` from their official distributions. SafariDriver comes with macOS. No drivers are fetched by the test.
+3. In a trusted sibling `legion` checkout at `31231cd`, run `make test_world`. The test reads `WORLD.md`, checks the full verification artifact against its reviewed digest and rejects the silent profile as a negative control. If bytes differ, check the revision and Rust toolchain before reviewing any new pin.
+4. Back in Frea, run `bun run test:browsers`. A temporary loopback server serves only the test page, bundle, worker and full probe. No scratch server or TLS files required.
+
+Expect 16 complete state/event records and nine compute-and-draw checks per browser. A short save must be rejected before four valid histories. The probe reconstructs each requested boundary from a checkpoint; this is **not** a continuous production session. The graphics test doubles three values with `Block.wgsl` and reads every pixel of a 9 × 9 offscreen cube using Frea’s position-gradient and single-color shaders. It checks both the face and the empty border, allowing one 8-bit rounding step. It does not render the Ferry world or exercise the full Xenon frame loop.
+
+The first draw warms up the test. Eight subsequent wall-clock samples include pipeline creation, submission and both readbacks. The 5-second per-sample limit is a hang diagnostic, not a frame budget. One macOS 27.3 arm64 run (median / maximum in ms): Chrome 159.0.8154.113 **1.85 / 8.10**, Firefox 162.0.1 **200 / 201**, Safari 27.3 **3 / 4**. Adapter backend and timer precision were not established. Investigate Firefox pacing before drawing any GPU speed conclusion.
 
 # Frea's Parts
 
 * **[Athenaeum](./src/Athenaeum):** A colleciton of super-useful things
-* **[Benzaiten](./src/Benzaiten):** Generates procedural meshes
+* **[Benzaiten](./assembly/Benzaiten):** Generates procedural meshes
 * **[Eunomia](./src/Eunomia):** Just a little thing that keeps the engine in good running order
 * **[Finesse](./src/Finesse):** Flexible, sensible, shockingly-adept input handling
 * **[Kali](./src/Kali):** A tiny tool that makes scaling time in the engine as easy as a single method call
 * **[Legion](./src/Legion):** An implementation of the [ECS](https://en.wikipedia.org/wiki/Entity_component_system) design pattern
-* **[Sunya](./src/Sunya)** A library of helpful mathmatical functions for 3D data structures
+* **[Sunya](./assembly/Sunya)** A library of helpful mathmatical functions for 3D data structures
 * **Strata:** UI tooling. It's all of Frea's buttons, switches, dialogs, and stuff
 * **[Xenon](./src/Xenon):** A blisteringly-fast, elegant rendering engine
 * **[Yggdrasil](./src/Yggdrasil):** Manages all the FidelityTrees; ensuring the engine is always running at peak perfomance, while hitting the [frame rate](https://www.ign.com/articles/2014/11/05/understanding-frame-rate-and-its-importance) target you specify

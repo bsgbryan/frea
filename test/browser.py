@@ -1,0 +1,213 @@
+"""Local macOS browser conformance checks. No driver or browser downloads."""
+
+import base64
+import hashlib
+import re
+import secrets
+import statistics
+import subprocess
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Protocol, TypeGuard, override
+
+from selenium import webdriver
+from selenium.common.exceptions import WebDriverException
+from selenium.webdriver.chrome.service import Service as ChromeService
+from selenium.webdriver.firefox.service import Service as FirefoxService
+
+ROOT = Path(__file__).resolve().parents[1]
+LEGION = ROOT.parent / 'legion'
+FULL = '1e6dd6776c52b43a6dc1f9092e6f19ec356446404d756ebd20f73e02842040eb'
+
+
+def require(ok: bool, message: str) -> None:
+    if not ok:
+        raise ValueError(message)
+
+
+def fixture(data: bytes) -> bytes:
+    require(len(data) <= 16384 and hashlib.sha256(data).hexdigest() == FULL,
+            'Expected reviewed Legion 31231cd full.wasm; verify make test_world and toolchain')
+    return data
+
+
+def expected() -> list[list[list[int]]]:
+    # Start with the documented checkpoint, not bytes returned by the browser.
+    contract = (LEGION / 'WORLD.md').read_text()
+    match = re.search(r'```text\n([0-9a-f \n]+)```', contract)
+    if match is None:
+        raise ValueError('Missing F29/1 vector')
+    golden = bytes.fromhex(match[1])
+    require(len(golden) == 64, 'Invalid F29/1 vector')
+    rows: list[list[list[int]]] = []
+    for flags, tags in [(1, [0, 0, 5, 6]), (0, [0, 0, 0, 0]),
+                        (3, [4, 0, 5, 6]), (5, [0, 0, 5, 7])]:
+        history: list[list[int]] = []
+        for tick, tag in zip([11, 11, 12, 13], tags, strict=True):
+            record = bytearray(golden) + bytearray(8)
+            record[24] = tick
+            record[40] = 12 if flags and tick == 11 else 0
+            record[48] = 12 if flags and tick >= 12 else 0
+            record[56] = bool(flags)
+            record[57] = flags != 3
+            record[59] = bool(flags) and tick >= 12
+            record[60] = flags in (1, 3) and tick == 13
+            if tag:
+                record[64:66] = bytes([1, tag])
+            history.append(list(record))
+        rows.append(history)
+    return rows
+
+
+def resources() -> dict[str, tuple[str, bytes]]:
+    folder = LEGION / 'target/phase29'
+    wasm = fixture((folder / 'full.wasm').read_bytes())
+    try:
+        _ = fixture((folder / 'silent.wasm').read_bytes())
+    except ValueError:
+        pass
+    else:
+        raise ValueError('Omitted-warning profile accepted')
+    bundle = subprocess.check_output(['bun', 'build', 'test/browser.js', '--target=browser',
+                                      '--loader', '.wgsl:text'], cwd=ROOT, timeout=20)
+    return {
+        '': ('text/html', b'<!doctype html><title>Frea test</title><script type=module src="suite.js"></script>'),
+        'suite.js': ('text/javascript', bundle),
+        'worker.js': ('text/javascript', (ROOT / 'test/worker.js').read_bytes()),
+        'full.wasm': ('application/wasm', wasm),
+    }
+
+
+def handler(paths: dict[str, tuple[str, bytes]]) -> type[BaseHTTPRequestHandler]:
+    class Handler(BaseHTTPRequestHandler):
+        @override
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+        def do_GET(self) -> None:
+            if self.path not in paths:
+                return self.send_error(404)
+            mime, data = paths[self.path]
+            self.send_response(200)
+            self.send_header('Content-Type', mime)
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Length', str(len(data)))
+            self.end_headers()
+            _ = self.wfile.write(data)
+
+    return Handler
+
+
+def launch(name: str):
+    if name == 'Safari':
+        return webdriver.Safari(service=webdriver.SafariService(executable_path='/usr/bin/safaridriver'))
+    if name == 'Chrome':
+        chrome = webdriver.ChromeOptions()
+        chrome.binary_location = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+        return webdriver.Chrome(service=ChromeService(driver_path('chromedriver')), options=chrome)
+    if name == 'Firefox':
+        firefox = webdriver.FirefoxOptions()
+        firefox.binary_location = '/Applications/Firefox.app/Contents/MacOS/firefox'
+        return webdriver.Firefox(service=FirefoxService(driver_path('geckodriver')), options=firefox)
+    raise ValueError('Unsupported browser')
+
+
+def driver_path(driver: str) -> str:
+    path = ROOT / '.browser-tools/bin' / driver
+    require(path.is_file(), f'Install {driver} in .browser-tools/bin')
+    return str(path)
+
+
+def is_record(value: object) -> TypeGuard[dict[object, object]]:
+    return isinstance(value, dict)
+
+
+def is_list(value: object) -> TypeGuard[list[object]]:
+    return isinstance(value, list)
+
+
+def timing(value: object, limit: int, message: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value < limit:
+        raise ValueError(message)
+    return float(value)
+
+
+class BrowserSession(Protocol):
+    """Only the WebDriver calls we use; script results need runtime checks."""
+
+    @property
+    def capabilities(self) -> object: ...
+    def set_page_load_timeout(self, time_to_wait: float, /) -> None: ...
+    def set_script_timeout(self, time_to_wait: float, /) -> None: ...
+    def get(self, url: str, /) -> None: ...
+    def execute_async_script(self, script: str, /) -> object: ...
+    def execute_script(self, script: str, /) -> object: ...
+
+
+def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[int]]]) -> None:
+    capabilities = session.capabilities
+    if not is_record(capabilities) or not isinstance(version := capabilities.get('browserVersion'), str):
+        raise ValueError('Missing browser version')
+    print(name, version, flush=True)
+    session.set_page_load_timeout(20)
+    session.set_script_timeout(60)
+    session.get(url)
+    result: object = session.execute_async_script('''
+      const done = arguments[0]
+      window.run_checks().then(done, e => done({failure: e.message}))
+    ''')
+    if not is_record(result):
+        raise ValueError('Malformed browser result')
+    if 'failure' in result:
+        # Do not echo arbitrary browser logs, paths or URLs.
+        reason = result['failure']
+        if isinstance(reason, str) and re.fullmatch(r'[a-zA-Z0-9 ,:]{1,80}', reason):
+            raise ValueError(reason)
+        raise ValueError('browser check failed')
+    require(result.get('rows') == oracle, 'Ferry state or event mismatch')
+    elapsed = timing(result.get('focus_ms'), 30000, 'Lens suite exceeded 30 s watchdog')
+    print(f'18 tilt-shift readbacks: {elapsed:.1f} ms including setup and disposal')
+    if name == 'Chrome' and '--preview' in sys.argv:
+        data: object = session.execute_script('return window.captain_preview.toDataURL().split(",")[1]')
+        if not isinstance(data, str):
+            raise ValueError('Invalid preview data')
+        path = ROOT / 'build/captain.png'
+        path.parent.mkdir(exist_ok=True)
+        _ = path.write_bytes(base64.b64decode(data, validate=True))
+    raw = result.get('samples')
+    if not is_list(raw) or len(raw) != 8:
+        raise ValueError('Expected eight timing samples')
+    samples = [timing(t, 5000, 'Invalid timing or 5 s per-sample watchdog exceeded') for t in raw]
+    print(f'PASS: 16 records, 9 compute + draw checks; median {statistics.median(samples):.2f} ms,',
+          f'max {max(samples):.2f} ms', flush=True)
+
+
+def main() -> None:
+    oracle = expected()
+    prefix = '/' + secrets.token_hex(16) + '/'
+    paths = {prefix + key: value for key, value in resources().items()}
+    failed: list[str] = []
+    with ThreadingHTTPServer(('127.0.0.1', 0), handler(paths)) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            for name in ['Chrome', 'Firefox', 'Safari']:
+                try:
+                    with launch(name) as session:
+                        verify(session, name, f'http://127.0.0.1:{server.server_port}{prefix}', oracle)
+                except (OSError, ValueError, WebDriverException) as error:
+                    failed.append(name)
+                    print(name, str(error) if isinstance(error, ValueError) else type(error).__name__)
+                    if name == 'Safari' and isinstance(error, WebDriverException):
+                        print('Check remote automation; quit Safari and leave it closed for SafariDriver.')
+        finally:
+            server.shutdown()
+            thread.join()
+    if failed:
+        raise SystemExit('Browser checks failed: ' + ', '.join(failed))
+
+
+if __name__ == '__main__':
+    main()
