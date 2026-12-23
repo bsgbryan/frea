@@ -1,0 +1,19 @@
+# Back at the riverbank
+
+Does the captain know about the bridge because the camera can see it? No. The host may express what a view permits. A reflection, a sound or a focus change can give away as much as a text label.
+
+## Where to resume
+
+**Implemented · 2026-12-22.** Frea 0.5.0 on `vanir`: foundations `efda6d6`, browser harness and lens `dcf996b`. Check `git --no-optional-locks status -sb`, `git log -2` and the relevant diff. A local tracking reference is not a fresh remote check.
+
+- **World:** [the worker](test/worker.js) reconstructs bounded records with the Phase 29 test export. A fresh worker receives a checkpoint; this is not a production persistent session. Keep the [TypeScript ECS](src/Legion/README.md) and its credits separate from Rust Legion.
+- **Picture:** [the study](scratch/captain.ts) is procedural artwork. [The lens](src/Xenon/README.md#tilt-shift) is real WebGPU. [The suite](test/browser.js) tests them separately from Ferry history, not as a live 3D world. Consult the [later character portrait](https://github.com/bsgbryan/legion/blob/f2b883a/MIRA.md) for design intent, not the early drawing.
+- **Evidence:** read [browser setup and limits](README.md#browser-checks) and [required coverage](AGENTS.md#mandatory-browser-matrix-chrome-firefox-and-safari). Recheck all three actual browsers for browser changes. Protect `compiled/` before destructive builds. A previous combined Firefox measurement near 200 ms included setup and readback; it is not a frame budget or GPU speed verdict.
+
+## Decisions still ahead
+
+**Proposed:** separate pipeline reuse, queue completion, mapping and timing precision before optimizing. Confirm scope before a production bridge. Keep one input consumer and preserve accepted commands and required events across dropped frames. Presentation may vary; authoritative history cannot.
+
+**Source vs. production:** Bryan clarified that authorized development-source pushes to Frea’s public GitHub repository are allowed. Check the outgoing commits and any deployment triggers; `private: true` only guards package publication. Run `bun run review`. Production publication outside GitHub remains blocked by [release review](PROVENANCE.md#open-items), not by whether anyone pays. Removing AssemblyScript is necessary, not sufficient. `bun run review:release` must still fail. Source approval grants no package, deployment or release authority.
+
+Replace this snapshot at milestones. Record the revision, evidence, environment, remaining gaps and next decision. Recheck conflicting claims against the current source and permissions. Keep personal notes, local data and credentials out of Git.

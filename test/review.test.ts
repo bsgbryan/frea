@@ -2,11 +2,13 @@ import { expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { distribution_block, review } from '../bin/review'
+import { review } from '../bin/review'
 
-test('local safeguards never approve distribution', async () => {
+test('development source review passes independently of the production release block', async () => {
   expect(await review(process.cwd(), false)).toEqual([])
-  expect(await review(process.cwd(), true)).toEqual([distribution_block])
+  expect(await review(process.cwd(), true)).toEqual([
+    'Production release blocked: remove AssemblyScript and generated bindings, resolve source rights and review release artifacts and notices (PROVENANCE.md).',
+  ])
 })
 
 test('report independent changes and recover after restoring the reviewed files', async () => {

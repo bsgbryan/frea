@@ -11,7 +11,7 @@ What does that mean?
 1. Frea has strong opinions:<br>
   _"Simple" and "flexible" are, often, antithetical; whenever this is the case, Frea simplifies things for you and I by making an opinionated decision - meaning that there absolutely is an "Frea's Way"_
 
-**Development only.** Frea is not ready for distribution. See the [source and distribution review](PROVENANCE.md) for the AssemblyScript migration and outstanding third-party questions.
+**Development source, not a production release.** We share development work on GitHub. Production publication outside GitHub remains blocked. See the [source and distribution review](PROVENANCE.md) for the AssemblyScript migration and outstanding third-party questions.
 
 # Playing around
 

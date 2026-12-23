@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-export const distribution_block = 'Distribution blocked: remove AssemblyScript and generated bindings, resolve source rights and review release artifacts and notices (PROVENANCE.md).'
+export const distribution_block = 'Production release blocked: remove AssemblyScript and generated bindings, resolve source rights and review release artifacts and notices (PROVENANCE.md).'
 
 export async function review(root: string, release: boolean) {
   const problems: string[] = []
@@ -51,5 +51,5 @@ if (import.meta.main) {
   const problems = await review(process.cwd(), args.length === 1)
   for (const problem of problems) console.error(problem)
   if (problems.length) process.exitCode = 1
-  else console.info('Development safeguards passed. Distribution remains blocked; see PROVENANCE.md.')
+  else console.info('Development safeguards passed. Production release remains blocked; see PROVENANCE.md.')
 }

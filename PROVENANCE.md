@@ -1,6 +1,8 @@
 # Frea · source and distribution review
 
-**Development only. Do not distribute Frea yet.** Removing AssemblyScript is a prerequisite Bryan Maynard set for distribution, not a substitute for resolving the other items below. `private: true` guards against accidental package publication; it does not control Git access, copies or bundles.
+**Development source on GitHub; no production publication outside GitHub.** On 2026-12-22 Bryan Maynard clarified that the earlier blanket no-push interpretation was incorrect. He permits authorized development-source pushes to the public Frea GitHub repository before AssemblyScript removal. This is a project workflow distinction, not a legal exemption for public sharing. Check the actual outgoing changes, attribution, sensitive data and deployment triggers. Escalate uncertain permissions; no third-party rights are granted by this decision. `private: true` guards against accidental package publication, not Git visibility.
+
+Production publication outside GitHub, paid or free, still requires AssemblyScript removal and the separate review below. A source push does not authorize a release artifact, deployment or package publication. ChatGPT recorded Bryan’s clarification in `AGENTS.md`, `CONTINUITY.md`, `README.md`, `PROVENANCE.md` and the existing diagnostic wording in `bin/review.ts` and `test/review.test.ts` at `dcf996b`. No new licensing boundary, dependency or runtime change.
 
 ## Decisions and evidence
 
@@ -14,9 +16,9 @@ Bryan identifies Frea (formerly Roc) as his personal project. MayB Games may use
 
 | Scope | Evidence and next action |
 |---|---|
-| `src/Legion/index.ts`, `src/Legion/types.ts`, `src/Legion/README.md` | The implementation credits Maxwell Forbes’ [article](https://maxwellforbes.com/posts/typescript-ecs-implementation/) and the article links to [the gist](https://gist.github.com/mbforbes/c7bfba0ce62f1a1e6d69f9a8ffd1d828/2179bdc85758438674aacb3a107129528d97824c). Review history including `7aceb09` and `20a9b88`. Bryan did not obtain separate permission. No explicit reuse grant identified in the reviewed material. Keep the credit; resolve the scope and permission or exclude the affected material and verify consumers before distribution. This is not the independent Rust Legion. |
+| `src/Legion/index.ts`, `src/Legion/types.ts`, `src/Legion/README.md` | The implementation credits Maxwell Forbes’ [article](https://maxwellforbes.com/posts/typescript-ecs-implementation/) and the article links to [the gist](https://gist.github.com/mbforbes/c7bfba0ce62f1a1e6d69f9a8ffd1d828/2179bdc85758438674aacb3a107129528d97824c). Review history including `7aceb09` and `20a9b88`. Bryan did not obtain separate permission. No explicit reuse grant identified in the reviewed material. Keep the credit; resolve the scope and permission or exclude the affected material and verify consumers before production release. This is not the independent Rust Legion. |
 | `src/Athenaeum/helpers.ts` (`clamp`), used by `src/Athenaeum/Color.ts` | The helper credits the [JS Craft example](https://www.js-craft.io/blog/clamp-numbers-in-javascript/); see `2220ec7`. Bryan did not obtain separate permission. No explicit grant identified. Retain the attribution pending review of the specific expression and any permissions needed. Do not extend this finding to unrelated helpers. |
-| `assembly/`, `bin/compile.ts`, `compiled/`, imports under `src/`, `scratch/` and `test/` | Retain the current development path for now. Before distribution remove AssemblyScript, migrate its consumers and verify that generated bindings and runtime fragments are absent from release outputs. The Rust simulation alone does not replace geometry, camera and math routines. Preserve any applicable notices while using them. |
+| `assembly/`, `bin/compile.ts`, `compiled/`, imports under `src/`, `scratch/` and `test/` | Retain the current development path for now. Before production release remove AssemblyScript, migrate its consumers and verify that generated bindings and runtime fragments are absent from release outputs. The Rust simulation alone does not replace geometry, camera and math routines. Preserve any applicable notices while using them. |
 | `package.json` and build inputs | Direct installations observed at `d9ed83a`: `@webgpu/types` 0.1.74 (BSD-3-Clause), `assemblyscript` 0.27.37 (Apache-2.0), `bun-types` 1.4.5 (MIT), `typescript` 5.9.3 (Apache-2.0). These are package declarations, not a reproducible lock or a determination of what ships. Review transitive inputs and emitted code independently. |
 
 ## What would we have to migrate?
@@ -74,11 +76,15 @@ Maintenance to existing Athenaeum paths: correct `src/Athenaeum/materials/Simple
 
 ### Development checks are not release approval
 
-ChatGPT also extended the existing Frea build checks in `bin/review.ts` and `test/review.test.ts` for Bryan’s requested distribution safeguards. These local checks use Bun and the existing decision record; no external implementation or new license boundary. `bun run review` checks selected invariants, not every file’s origin. `bun run review:release` must reject distribution until Bryan separately reviews removal of AssemblyScript and generated fragments, source rights, dependencies, notices and the actual artifact. Never convert a passing development check into release authorization.
+ChatGPT also extended the existing Frea build checks in `bin/review.ts` and `test/review.test.ts` for Bryan’s requested distribution safeguards. These local checks use Bun and the existing decision record; no external implementation or new license boundary. `bun run review` checks selected invariants, not every file’s origin. `bun run review:release` must reject production release until Bryan separately reviews removal of AssemblyScript and generated fragments, source rights, dependencies, notices and the actual artifact. Never convert a passing development check into release authorization.
 
 At Bryan’s request, ChatGPT corrected diagnostics in the same `test/browser.py` harness and added `pyrightconfig.json` to resolve its existing project-local Selenium installation. No personal editor settings, new dependency or license changes.
 
 The ignored `.browser-tools/` environment (`.gitignore`) holds development-only Python packages and driver executables, not Frea inputs or distribution content. Selenium 4.55.0, ChromeDriver 159.0.8154.112 and geckodriver 0.37.1 were obtained separately via pip and Selenium Manager for local use. SafariDriver is supplied by Apple. Keep these tools outside source and release bundles; do not assume Frea terms apply to them or their dependencies.
+
+## Resuming browser work
+
+Bryan Maynard requested a lightweight engineering handoff. ChatGPT extended Frea’s existing project guidance from `dcf996b` in `AGENTS.md`, `CONTINUITY.md` and this `PROVENANCE.md` record, drawing on the existing build, browser harness and source review. No outside code, personal records, new software, changed terms, dependency changes or distribution approval. The earlier inventory is a historical snapshot, not a current clearance list.
 
 ## Captain focus study
 
