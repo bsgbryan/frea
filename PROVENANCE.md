@@ -97,3 +97,5 @@ Bryan requested removal of the downloaded, unused favicon candidate `scratch/bir
 From `d9ed83a`, ChatGPT documented Bryan’s decisions in `PROVENANCE.md`, `README.md` and `AGENTS.md`, removed that image, changed `package.json` naming and publication protection, updated the label in `bin/serve.ts` and corrected references in `src/{Eunomia,Finesse,Kali,Mabeuth}/README.md`. These are project maintenance and review notes, not a new runtime component, permission to publish, or a change to earlier grants. No external code or assets added.
 
 ChatGPT extended this review in `PROVENANCE.md` at Bryan’s request using local Git paths, source references and installed manifests, and corrected links in `README.md` and `src/README.md` to the existing AssemblyScript guides. No licensing decision or runtime change follows from that inventory.
+
+At b1ae611 Mira (ChatGPT) extended README.md, AGENTS.md and PROVENANCE.md with Bryan Maynard’s runtime vision. Original guidance only; no transfer of software, change of terms or ECS migration.

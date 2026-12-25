@@ -2,6 +2,8 @@
 
 Frea is a thoroughly-modern real-time game engine.
 
+**The vision: Frea is a browser runtime for Legion.** HOS is its bare-metal counterpart. A browser might show the evening light on the water; closing that view shouldn’t change what the captain decided. The Rust Legion experiments are not a production host. Frea’s [TypeScript Legion](src/Legion/README.md) remains a separate ECS.
+
 What does that mean?
 
 1. Frea is easy to get along with:<br>

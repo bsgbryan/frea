@@ -24,6 +24,8 @@ For a handoff or next phase, read [CONTINUITY.md](CONTINUITY.md) and verify the 
 
 ## A window into a world
 
+Bryan’s vision: **HOS is a bare-metal runtime for Legion. Frea is a browser runtime for Legion.** This is direction, not an integration or migration approval.
+
 Bryan Maynard’s goal is for Frea to present a world that can also run without a viewer. In the [proposed Legion roadmap](https://github.com/bsgbryan/legion/wiki/Build-pipeline), Phase 29 designs the world contract before Phase 30 designs the browser host. Treat observation, participation and control as distinct. A camera does not grant input authority. Preserve device events for ordered commands; don’t let a second consumer drain Finesse’s mouse input. A dropped frame must not erase a conversation or change an agent’s decision.
 
 Explore generated geometry, WGSL effects, synthesized sound and music from the same completed facts. Keep visual detail, audio deadlines and gameplay time independent. If a bridge is hidden from a character, a wider camera must not disclose it through an unauthorized view. Compare allowed information and actions across perspectives, not just final positions. These are design goals, not a migration, model integration or new graphics API.
