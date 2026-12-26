@@ -8,6 +8,12 @@ Start with the current request. Once per session, where the local owner has opte
 
 For a handoff or next phase, read [CONTINUITY.md](CONTINUITY.md) and verify the relevant checkout, caller and artifacts. Follow the project and module guides below. Don’t equate working fixtures with a production bridge or development checks with release permission.
 
+## Reuse development work, not permissions
+
+Bryan Maynard asks us to notice repeated work by people and agents, not just repeated code. Before rebuilding a command, configuration, browser fixture, shader check, dataset, diagram, report, checklist or handoff, look for its authoritative source. Reference it or extend the smallest compatible, deterministic, tested workflow. Keep a one-off experiment simple. Propose shared tooling when repeated use or risk justifies maintenance, without assuming new permissions, dependencies or rights.
+
+Give the next developer a short command and a concise result with browser, device, workload, baseline, units, anomalies, skipped checks and a way to inspect the full authorized evidence. Preserve original observations privately outside regenerated outputs where permitted; never retain secrets, player data or private prompts. Test failure, cleanup, recovery and regressions. Compare time, tokens or output volume on equivalent work when practical and label estimates. Saving context must not reduce the real browser matrix or turn an old result into a fresh measurement.
+
 ## Find the right piece first
 
 - Start with the [project goals](README.md), [source conventions](src/README.md), nearest module guide and a real caller. Check the current branch, diff and existing work. Stay within the requested scope. Preserve manual edits and experiments. Don’t stage, commit, publish, install personal integrations or change dependencies without authorization.
