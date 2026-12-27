@@ -4,6 +4,8 @@ Frea is a thoroughly-modern real-time game engine.
 
 **The vision: Frea is a browser runtime for Legion.** HOS is its bare-metal counterpart. A browser might show the evening light on the water; closing that view shouldn’t change what the captain decided. The Rust Legion experiments are not a production host. Frea’s [TypeScript Legion](src/Legion/README.md) remains a separate ECS.
 
+**Print World · proposed, not a live service.** Bryan Maynard imagines writing a world locally at `mayb.games`, visiting it with Frea and printing a personal HOS edition. Fetch only what the creator needs and support portable offline exports. Explore open-source AI in the browser as optional authoring help, never a requirement for accepted gameplay or a reason to send work elsewhere. A closed tab cannot keep a world running: that calls for a powered HOS device or optional paid simulation hosting. No production bridge or model ships with this proposal.
+
 What does that mean?
 
 1. Frea is easy to get along with:<br>

@@ -12,6 +12,10 @@ Bryan identifies Frea (formerly Roc) as his personal project. MayB Games may use
 - Bryan approved **MIT OR Apache-2.0** for new Frea-specific engine and SDK-facing work where he has the rights to grant both choices. Verify authorship, rights, applicable notices and exact paths before applying it. No existing files are relicensed by this policy. No independent Legion or HOS implementation is imported by it.
 - Before release, inventory the actual source and artifacts, review tutorial-derived material including shaders, resolve exceptions, supply applicable license texts and notices, and verify distribution metadata against that inventory. Keep private permissions outside Git. This is a manual decision record, not a completed audit.
 
+## Print World direction
+
+At `013f86c` Bryan Maynard approved recording his local-first authoring, personal editions and hosting vision. Mira (ChatGPT) proposed the Print World name and extended existing `README.md` and `PROVENANCE.md` with original guidance. No new terms, imported software, model, browser behavior, ECS change or release authorization.
+
 ## Reusable development practice
 
 Bryan Maynard approved applying reuse to development resources, procedures and evidence as well as code. Ada (ChatGPT) extended Frea’s existing `AGENTS.md` and `PROVENANCE.md` at `7a34136` with original workflow guidance. No imported implementation, asset, integration, browser behavior or rights change.
