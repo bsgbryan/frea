@@ -14,6 +14,10 @@ Bryan Maynard asks us to notice repeated work by people and agents, not just rep
 
 Give the next developer a short command and a concise result with browser, device, workload, baseline, units, anomalies, skipped checks and a way to inspect the full authorized evidence. Preserve original observations privately outside regenerated outputs where permitted; never retain secrets, player data or private prompts. Test failure, cleanup, recovery and regressions. Compare time, tokens or output volume on equivalent work when practical and label estimates. Saving context must not reduce the real browser matrix or turn an old result into a fresh measurement.
 
+## Bound work at the source
+
+If a panel displays one page, do not collect every match in a worker, transfer the entire array and slice it in the browser. Seek in stable authorized order and stop when either the result or examination budget runs out. Continue after the last examined key with the same query, source revision and permissions. Preserve incomplete results even on an empty page. Measure records visited, bytes allocated and transferred, and main-thread time on first and deep pages, including sparse filters and cancellation. Separate explicit rebuilds and exhaustive checks from interactive retrieval. Never drop required simulation work to fit a presentation budget.
+
 ## Find the right piece first
 
 - Start with the [project goals](README.md), [source conventions](src/README.md), nearest module guide and a real caller. Check the current branch, diff and existing work. Stay within the requested scope. Preserve manual edits and experiments. Don’t stage, commit, publish, install personal integrations or change dependencies without authorization.

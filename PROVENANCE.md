@@ -24,6 +24,8 @@ At `013f86c` Bryan Maynard approved recording his local-first authoring, persona
 
 Bryan Maynard approved applying reuse to development resources, procedures and evidence as well as code. Ada (ChatGPT) extended Frea’s existing `AGENTS.md` and `PROVENANCE.md` at `7a34136` with original workflow guidance. No imported implementation, asset, integration, browser behavior or rights change.
 
+Bryan Maynard approved bounding retrieval work at its source. Tess (ChatGPT) extended the existing Frea guidance in `AGENTS.md` and `PROVENANCE.md` at `705e232`. Original documentation only; no implementation, dependency, licensing or distribution change.
+
 ## Open items
 
 | Scope | Evidence and next action |
