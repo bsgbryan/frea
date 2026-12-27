@@ -4,6 +4,10 @@
 
 Production publication outside GitHub, paid or free, still requires AssemblyScript removal and the separate review below. A source push does not authorize a release artifact, deployment or package publication. ChatGPT recorded Bryan’s clarification in `AGENTS.md`, `CONTINUITY.md`, `README.md`, `PROVENANCE.md` and the existing diagnostic wording in `bin/review.ts` and `test/review.test.ts` at `dcf996b`. No new licensing boundary, dependency or runtime change.
 
+## Yggdrasil direction
+
+At `013f86c` Bryan Maynard specified a shared Legion profiling and tuning Composition. Mira (ChatGPT) extended existing `README.md`, `src/Yggdrasil/README.md` and `PROVENANCE.md` with original descriptions of the current timing code and the proposed browser role, including Bryan’s pre-launch assessment and informed choice. No code transferred, implementation changed or rights inferred.
+
 ## Decisions and evidence
 
 Bryan identifies Frea (formerly Roc) as his personal project. MayB Games may use it but does not own it. Bryan reports no additional contributors, employment or client claims or agreements affecting Frea, and no AI assistance before working with ChatGPT. He learned from tutorials and articles. These statements inform review; Git authorship, public availability and learning from a source do not by themselves establish permission to redistribute its expression.

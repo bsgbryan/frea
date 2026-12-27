@@ -63,7 +63,7 @@ The first draw warms up the test. Eight subsequent wall-clock samples include pi
 * **[Sunya](./assembly/Sunya)** A library of helpful mathmatical functions for 3D data structures
 * **Strata:** UI tooling. It's all of Frea's buttons, switches, dialogs, and stuff
 * **[Xenon](./src/Xenon):** A blisteringly-fast, elegant rendering engine
-* **[Yggdrasil](./src/Yggdrasil):** Manages all the FidelityTrees; ensuring the engine is always running at peak perfomance, while hitting the [frame rate](https://www.ign.com/articles/2014/11/05/understanding-frame-rate-and-its-importance) target you specify
+* **[Yggdrasil](./src/Yggdrasil):** Samples browser phase timings today. The goal is a Legion Composition that tunes individual resources in real time across Frea and HOS.
 
 # Goals
 
