@@ -113,3 +113,5 @@ From `d9ed83a`, ChatGPT documented Bryan’s decisions in `PROVENANCE.md`, `READ
 ChatGPT extended this review in `PROVENANCE.md` at Bryan’s request using local Git paths, source references and installed manifests, and corrected links in `README.md` and `src/README.md` to the existing AssemblyScript guides. No licensing decision or runtime change follows from that inventory.
 
 At b1ae611 Mira (ChatGPT) extended README.md, AGENTS.md and PROVENANCE.md with Bryan Maynard’s runtime vision. Original guidance only; no transfer of software, change of terms or ECS migration.
+
+At `eca71d2`, Ada (ChatGPT) updated existing `AGENTS.md` and `PROVENANCE.md` at Bryan Maynard’s request to shorten commit and provenance summaries without changing rights or attribution requirements.
