@@ -17,6 +17,7 @@ from selenium import webdriver
 from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.chrome.service import Service as ChromeService
 from selenium.webdriver.firefox.service import Service as FirefoxService
+from selenium.webdriver.remote.webelement import WebElement
 
 ROOT = Path(__file__).resolve().parents[1]
 LEGION = Path(os.environ.get('FREA_LEGION_FIXTURE', ROOT.parent / 'legion')).resolve()
@@ -158,8 +159,50 @@ class BrowserSession(Protocol):
     def set_page_load_timeout(self, time_to_wait: float, /) -> None: ...
     def set_script_timeout(self, time_to_wait: float, /) -> None: ...
     def get(self, url: str, /) -> None: ...
+    def find_element(self, by: str, value: str, /) -> WebElement: ...
     def execute_async_script(self, script: str, /) -> object: ...
     def execute_script(self, script: str, /) -> object: ...
+
+
+def offline_cavern(session: BrowserSession) -> None:
+    session.get((ROOT / 'build/cavern.html').as_uri())
+    for path in ('-2.2', '-1.9'):
+        if path == '-1.9':
+            session.find_element('id', 'forward').click()
+        ready: object = session.execute_async_script('''
+          const done = arguments[0], limit = performance.now() + 12000
+          function check() {
+            if (performance.now() > limit) return done(false)
+            if (document.getElementById('status').textContent.includes('path POSITION'))
+              return requestAnimationFrame(() => requestAnimationFrame(() => done(true)))
+            requestAnimationFrame(check)
+          }
+          check()
+        '''.replace('POSITION', path))
+        require(ready is True, 'Standalone cavern failed to start or walk')
+        # Inspect only the automation canvas, never a desktop or personal window.
+        png = session.find_element('id', 'cave').screenshot_as_base64
+        require(len(png) < 16000000 and re.fullmatch(r'[A-Za-z0-9+/=]+', png) is not None, 'Invalid canvas capture')
+        visible: object = session.execute_async_script('''
+          const done = arguments[0], image = new Image()
+          image.onerror = () => done(false)
+          image.onload = () => {
+            const canvas = document.createElement('canvas')
+            canvas.width = 128; canvas.height = 80
+            const ctx = canvas.getContext('2d')
+            ctx.drawImage(image, 0, 0, 128, 80)
+            const pixels = ctx.getImageData(0,0,128,80).data
+            let ruby = 0, shadow = 0
+            for (let i = 0; i < pixels.length; i += 4) {
+              if (pixels[i] > 160 && pixels[i] > pixels[i+1] + 90) ruby++
+              if (pixels[i] < 100 && pixels[i+1] < 90) shadow++
+            }
+            done(ruby > 250 && shadow > 500)
+          }
+          image.src = 'data:image/png;base64,PNG_DATA'
+        '''.replace('PNG_DATA', png))
+        require(visible is True, 'Standalone cavern canvas missing rubies or shadows')
+    print('Standalone cavern canvas visible at entrance and after walking')
 
 
 def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[int]]]) -> None:
@@ -344,6 +387,7 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
       })
     ''')
     require(walked is True, 'Cavern controls failed')
+    offline_cavern(session)
     print(f'PASS: 16 records, 9 compute + draw checks; median {statistics.median(samples):.2f} ms,',
           f'max {max(samples):.2f} ms', flush=True)
 
@@ -352,6 +396,7 @@ def main() -> None:
     oracle = expected()
     prefix = '/' + secrets.token_hex(16) + '/'
     paths = {prefix + key: value for key, value in resources().items()}
+    _ = subprocess.run(['bun', 'run', 'cavern'], cwd=ROOT, check=True, timeout=20)
     failed: list[str] = []
     with ThreadingHTTPServer(('127.0.0.1', 0), handler(paths)) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)

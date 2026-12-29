@@ -98,8 +98,10 @@ Run `bun run gallery` then `open scratch/gallery.html`. Turn sixteen rubies, try
 
 ```sh
 bun run cavern
-open scratch/cavern.html
+open build/cavern.html
 ```
+
+Open the generated **standalone** file, not the source template. The script and shaders travel inside the HTML; no sibling script access or relaxed Safari security settings needed. If startup stalls, note the stage below the controls. Rebuild and reopen the generated file before retrying. Browser tests also regenerate `build/cavern.html` and `build/cavern.js`.
 
 Focus the picture. **WASD** walks the central path, **← →** or a drag turns, and **Entrance** restores the starting view. Try changing **Facets** near a cluster. **Inspect this view** lists each visible ruby, shared cut and final pixel count. Move and the list clears. Compare submitted stones with visible ones: a camera can point straight at a stone hidden behind another. [Read the cavern experiment](CRYSTALS.md#evening-below-the-ridge) before interpreting the counters. No server required; `bun run test:browsers --cavern` captures the entrance in `build/cavern.png` with the browser prerequisites below.
 

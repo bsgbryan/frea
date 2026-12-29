@@ -19,8 +19,22 @@
   <label>Facets <select id="detail"><option value="6">Sharp</option><option value="12">Beveled</option><option selected value="18">Polished</option></select></label>
   <button id="home">Entrance</button><button id="inspect">Inspect this view</button>
 </section>
-<output id="status">Waiting for WebGPU…</output>
+<output id="status">Cavern script hasn’t started. Run bun run cavern and open build/cavern.html. JavaScript must be enabled.</output>
 <p>Focus the picture and use WASD to walk. Drag or use ← → to look around. The path stays between the crystal beds. Inspection takes one snapshot; moving clears it.</p>
 <div id="counts"></div>
+<script>
+  const startup = document.getElementById('status')
+  startup.textContent = 'Loading cavern script…'
+  window.addEventListener('error', () => {
+    if (startup.textContent.startsWith('Loading cavern'))
+      startup.textContent = 'Cavern script failed. Run bun run cavern and open build/cavern.html.'
+  }, true)
+  setTimeout(() => {
+    if (startup.textContent.startsWith('Loading cavern'))
+      startup.textContent = 'Still loading. Run bun run cavern and open build/cavern.html.'
+    else if (startup.textContent.startsWith('Starting '))
+      startup.textContent += ' Taking longer than expected. Reload or try another WebGPU browser.'
+  }, 10000)
+</script>
 <script src="../build/cavern.js"></script>
 </html>

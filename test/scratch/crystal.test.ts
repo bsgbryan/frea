@@ -1,4 +1,11 @@
 import { expect, test } from 'bun:test'
+import { inline_cavern } from '../../bin/cavern'
+
+test('standalone cavern rejects missing, duplicate and unsafe script inputs', async () => {
+  const page = await Bun.file('scratch/cavern.html').text()
+  for (const [html, script] of [['', 'ok'], [page + page, 'ok'], [page, ''], [page, '</ScRiPt>']])
+    expect(() => inline_cavern(html, script)).toThrow('Invalid standalone cavern input')
+})
 
 test('the cavern reuses the family shader without the browser harness', async () => {
   const result = await Bun.build({ entrypoints: ['scratch/cavern.ts'], target: 'browser', format: 'iife', loader: { '.wgsl': 'text' } })
@@ -8,6 +15,10 @@ test('the cavern reuses the family shader without the browser harness', async ()
   for (const name of ['build_family', 'mineral', 'grotto', 'ember']) expect(bundled).toContain(`fn ${name}(`)
   expect(bundled).not.toMatch(/WebAssembly|fetch\(|resolveQuerySet|cavern_checks/)
   expect(result.outputs[0].size).toBeLessThan(49152)
+  const page = inline_cavern(await Bun.file('scratch/cavern.html').text(), bundled)
+  expect(page).toContain(bundled)
+  expect(page).not.toMatch(/<script[^>]*\bsrc=/i)
+  expect(new TextEncoder().encode(page).length).toBeLessThan(53248)
 })
 
 test('the offline gallery selects the shared cutter without the test harness', async () => {

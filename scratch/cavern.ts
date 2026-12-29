@@ -153,10 +153,13 @@ async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement) {
   const inspect = document.querySelector('#inspect')
   const counts = document.querySelector('#counts')
   if (!(detail instanceof HTMLSelectElement && inspect instanceof HTMLButtonElement && counts)) throw new Error('Missing cavern controls')
+  status.textContent = 'Starting WebGPU: requesting an adapter…'
   const context = canvas.getContext('webgpu')
   const adapter = await navigator.gpu?.requestAdapter()
   if (!adapter || !context) throw new Error('Use a WebGPU browser in a secure context.')
+  status.textContent = 'Starting WebGPU: requesting a device…'
   const device = await adapter.requestDevice()
+  status.textContent = 'Starting cavern: preparing the first frame…'
   const lifetime = new AbortController()
   const options = { signal: lifetime.signal }
   let scene: Cavern | undefined
