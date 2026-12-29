@@ -4,6 +4,8 @@ Does the captain know about the bridge because the camera can see it? No. The ho
 
 ## Where to resume
 
+**2026-12-29:** Follow the [crystal investigation log](CRYSTALS.md) for the durable measurements and next experiments. The equal-area sweep passed in the three browsers below. Differences between repeats rule out choosing a threshold from one run.
+
 **Current experiment · 2026-12-28.** [A Handful of Rubies](README.md#a-handful-of-rubies) extends `9339631` with three instanced grids and bounded deformation. See [the four responsibilities](src/Yggdrasil/README.md) and Legion `44d5b4f`. Chrome, Firefox and Safari passed `--handful` on the Mac below, including the tilted silhouette control and reset behind an outstanding GPU submission. Rebuild counts are per shared cut; the GPU intervals cover separate passes, not whole changing frames. Next compare equal projected areas with different instance counts and measure independent shape variants before proposing a switching policy. No tuner, host bridge or Pi conclusion.
 
 **Earlier local study · 2026-12-28.** Start with [A crystal on the table](README.md#a-crystal-on-the-table), built on `1d85905`. [The viewer](scratch/crystal.ts) changes presentation detail manually; [the shader](src/Athenaeum/shaders/Crystal.wgsl) generates one analytic mesh per cut, not per instance or redraw. No George tuning, simulation geometry, host bridge or Legion pin change. The [three-method comparison](README.md#three-ways-to-draw-the-same-stone) extends analytic baseline `88142b6` with ring-guided field extraction and bounded direct tracing. All three browsers below passed `--compare`; see the linked GPU measurements and limitations. Retain the equal-mesh control and check grazing silhouettes as well as central facets.

@@ -22,7 +22,7 @@
 <h1 id="title">A crystal on the table</h1>
 <section>
   <label><input type="checkbox" id="handful"> A Handful of Rubies</label>
-  <label hidden id="population-label">Per method <select id="population"><option>1</option><option>10</option><option selected>100</option><option>1000</option></select></label>
+  <label hidden id="population-label">Per method <select id="population"><option>1</option><option>4</option><option>10</option><option>16</option><option>64</option><option selected>100</option><option>256</option><option>1000</option></select></label>
   <label hidden id="size-label">Height <input type="range" id="size" min="4" max="42" value="40"><span id="pixels"></span></label>
 </section>
 <canvas id="ruby" width="1152" height="720" tabindex="0" aria-label="Ruby at sunset. Drag or use arrow keys to change the view."></canvas>
@@ -35,6 +35,7 @@
   <button id="reset">Reset view</button>
 </section>
 <section id="changes" hidden>
+  <label>Equal area <select id="area"><option value="">Manual</option><option value="1">1 × 400 px</option><option value="4">4 × 200 px</option><option value="16">16 × 100 px</option><option value="64">64 × 50 px</option><option value="256">256 × 25 px</option></select></label>
   <label>Shape changes <select id="rate"><option value="0">Never</option><option value="6">Every sixth frame</option><option value="1">Every frame</option></select></label>
   <button id="play">Run 24 frames</button>
   <span id="progress"></span>

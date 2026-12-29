@@ -70,6 +70,8 @@ Don't rank these methods from this run. Even the two equal-sized meshes drawn th
 
 ### A Handful of Rubies
 
+See the [crystal investigation log](CRYSTALS.md) for the equal-area presets, measured coverage, timing samples, caveats and open questions.
+
 How many times do you need to cut a thousand identical stones when their shoulders change together? Open the [crystal viewer](#a-crystal-on-the-table), turn on **A Handful of Rubies** and try this:
 
 1. Set **Height** to 12 px. Change **Per method** from 1 to 10, 100 and 1,000. Watch the build counters stay still. The columns use analytic geometry, an extracted mesh and direct tracing, respectively. Each gets the full population.
@@ -103,7 +105,7 @@ Setup for macOS (tested on 27.3 arm64, Python 3.13.3):
 1. Install the three browsers in `/Applications`. Enable Safari’s **Allow Remote Automation**, authorize SafariDriver if prompted, and leave Safari closed for its first automated launch. The runner never quits a personal browser.
 2. In Frea, run `python3 -m venv .browser-tools` and `.browser-tools/bin/python -m pip install selenium==4.55.0`. This downloads development tools. Install matching `chromedriver` and `geckodriver` executables in `.browser-tools/bin/` from their official distributions. SafariDriver comes with macOS. No drivers are fetched by the test.
 3. In a trusted sibling `legion` checkout at `31231cd`, run `make test_world`. The test reads `WORLD.md`, checks the full verification artifact against its reviewed digest and rejects the silent profile as a negative control. If bytes differ, check the revision and Rust toolchain before reviewing any new pin.
-4. Back in Frea, run `bun run test:browsers`. A temporary loopback server serves only the test and crystal pages, their bundles, the worker and the full probe. No scratch server or TLS files required.
+4. Back in Frea, run `bun run test:browsers`. If the sibling checkout has moved on, set `FREA_LEGION_FIXTURE` to the root of a separate trusted `31231cd` checkout built as above. The same oracle, digest and negative control apply. A temporary loopback server serves only the test and crystal pages, their bundles, the worker and the full probe. No scratch server or TLS files required.
 
 Use `bun run test:browsers --crystal` to write or replace `build/crystal.png` from Chrome’s GPU readback. With or without the flag, each browser checks crystal pixels at 192 × 120 and 1152 × 720, mesh reuse, recovery after 48 stress draws, disposal and the viewer controls. The 30-second crystal watchdog covers setup through disposal, including readbacks, not the separate controls check.
 

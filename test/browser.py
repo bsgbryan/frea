@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+import os
 import re
 import secrets
 import statistics
@@ -18,7 +19,7 @@ from selenium.webdriver.chrome.service import Service as ChromeService
 from selenium.webdriver.firefox.service import Service as FirefoxService
 
 ROOT = Path(__file__).resolve().parents[1]
-LEGION = ROOT.parent / 'legion'
+LEGION = Path(os.environ.get('FREA_LEGION_FIXTURE', ROOT.parent / 'legion')).resolve()
 FULL = '1e6dd6776c52b43a6dc1f9092e6f19ec356446404d756ebd20f73e02842040eb'
 
 
@@ -160,11 +161,12 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
     session.set_script_timeout(60)
     session.get(url)
     handful = '--handful' in sys.argv
-    measure = handful or '--compare' in sys.argv
+    area = '--area' in sys.argv
+    measure = area or handful or '--compare' in sys.argv
     result: object = session.execute_async_script('''
       const done = arguments[0]
       window.run_checks(MEASURE).then(done, e => done({failure: e.message}))
-    '''.replace('MEASURE', "'handful'" if handful else 'true' if measure else 'false'))
+    '''.replace('MEASURE', "'area'" if area else "'handful'" if handful else 'true' if measure else 'false'))
     if not is_record(result):
         raise ValueError('Malformed browser result')
     if 'failure' in result:
@@ -179,13 +181,23 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
     crystal_ms = timing(result.get('crystal_ms'), 30000, 'Crystal exceeded 30 s watchdog')
     print(f'Crystal lifecycle and readback: {crystal_ms:.1f} ms')
     if measure:
+        if area:
+            coverage = result.get('coverage')
+            if not is_list(coverage) or len(coverage) != 5:
+                raise ValueError('Missing coverage')
+            for row in coverage:
+                if not is_list(row) or len(row) != 3 or not all(type(n) is int and 60000 < n < 100000 for n in row):
+                    raise ValueError('Invalid coverage')
+            print('Covered pixels:', coverage)
         gpu = result.get('gpu_us')
         if gpu is None:
             print('GPU pass timestamps unavailable')
-        elif not is_list(gpu) or len(gpu) != (7 if handful else 1):
+        elif not is_list(gpu) or len(gpu) != (6 if area else 7 if handful else 1):
             raise ValueError('Invalid GPU workload count')
         else:
             cases = ['1x12', '10x12', '100x12', '1000x12', '10x48', '10x96', '10x12 repeat'] if handful else ['single']
+            if area:
+                cases = ['1x400', '4x200', '16x100', '64x50', '256x25', '1x400 repeat']
             for case, passes in zip(cases, gpu):
                 if not is_list(passes) or len(passes) != 5:
                     raise ValueError('Invalid GPU pass results')
@@ -194,9 +206,11 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
                     if not is_list(row) or len(row) != 8:
                         raise ValueError('Invalid GPU sample count')
                     us = [timing(value, 5000000, 'Invalid GPU timestamp interval') for value in row]
+                    if '--samples' in sys.argv:
+                        print(case, label, 'us', us)
                     summary.append(f'{label} {statistics.median(us):.2f} [{min(us):.2f},{max(us):.2f}]')
                 print(case, 'GPU us median [min,max]:', ', '.join(summary))
-    if name == 'Chrome' and ('--crystal' in sys.argv or measure):
+    if name == 'Chrome' and ('--crystal' in sys.argv or handful or '--compare' in sys.argv):
         study = 'handful' if handful else 'comparison' if measure else 'crystal'
         image: object = session.execute_script(f'return window.{study}_preview.toDataURL().split(",")[1]')
         if not isinstance(image, str):
@@ -234,6 +248,9 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
           requestAnimationFrame(() => {
             if (!el('report').textContent.includes('extractions: 1') || el('labels').hidden || !el('copies').disabled) return done(false)
             el('handful').click()
+            el('area').value = '256'
+            el('area').dispatchEvent(new Event('change'))
+            if (el('population').value !== '256' || el('size').value !== '25') return done(false)
             el('population').value = '1000'
             el('population').dispatchEvent(new Event('change'))
             requestAnimationFrame(() => {

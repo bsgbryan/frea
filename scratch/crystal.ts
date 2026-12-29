@@ -8,6 +8,10 @@ export const initial_view = (): CrystalView => ({ yaw: .33, pitch: .32, zoom: .9
 export function grid(population: number) {
   switch (population) {
     case 1: return { columns: 1, rows: 1, limit: 560 }
+    case 4: case 16: case 64: case 256: {
+      const side = Math.sqrt(population)
+      return { columns: side, rows: side, limit: Math.floor(560 / side) }
+    }
     case 10: return { columns: 2, rows: 5, limit: 112 }
     case 100: return { columns: 8, rows: 13, limit: 42 }
     case 1000: return { columns: 25, rows: 40, limit: 14 }
@@ -80,7 +84,7 @@ export class Crystal {
     this.facets = bind(this.stone, [this.uniforms])
   }
 
-  draw(target: GPUTexture, view: CrystalView) {
+  draw(target: GPUTexture, view: CrystalView, background = true) {
     if (this.disposed) throw new Error('Crystal disposed')
     const { yaw, pitch, zoom, copies, sides } = view
     if (![6, 12, 18].includes(sides) || ![1, 3].includes(copies) || !Number.isFinite(yaw) ||
@@ -128,9 +132,12 @@ export class Crystal {
       colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store' }],
       depthStencilAttachment: { view: this.depth.createView(), depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'discard' },
     })
-    render.setPipeline(this.room)
-    render.setBindGroup(0, this.lighting)
-    render.draw(3)
+    // Transparent clear gives offscreen checks an exact coverage mask.
+    if (background) {
+      render.setPipeline(this.room)
+      render.setBindGroup(0, this.lighting)
+      render.draw(3)
+    }
     render.setPipeline(this.stone)
     render.setBindGroup(0, this.facets)
     render.setVertexBuffer(0, this.mesh)
@@ -207,6 +214,7 @@ export async function mount_crystal(canvas: HTMLCanvasElement, report: HTMLOutpu
       throw new Error('Missing crystal controls')
     const handful = document.querySelector('#handful')
     const population = document.querySelector('#population')
+    const area = document.querySelector('#area')
     const size = document.querySelector('#size')
     const pixels = document.querySelector('#pixels')
     const rate = document.querySelector('#rate')
@@ -214,7 +222,7 @@ export async function mount_crystal(canvas: HTMLCanvasElement, report: HTMLOutpu
     const progress = document.querySelector('#progress')
     const title = document.querySelector('#title')
     const changes = document.querySelector('#changes')
-    if (!(handful instanceof HTMLInputElement && population instanceof HTMLSelectElement && size instanceof HTMLInputElement &&
+    if (!(area instanceof HTMLSelectElement && handful instanceof HTMLInputElement && population instanceof HTMLSelectElement && size instanceof HTMLInputElement &&
           pixels && rate instanceof HTMLSelectElement && play instanceof HTMLButtonElement && progress && title && changes instanceof HTMLElement))
       throw new Error('Missing ruby controls')
     let view = initial_view()
@@ -308,8 +316,16 @@ export async function mount_crystal(canvas: HTMLCanvasElement, report: HTMLOutpu
       request()
     }
     handful.addEventListener('change', update_grid, options)
-    population.addEventListener('change', update_grid, options)
-    size.addEventListener('input', update_grid, options)
+    area.addEventListener('change', () => {
+      if (!area.value) return
+      population.value = area.value
+      size.max = String(grid(Number(area.value)).limit)
+      size.value = String(400 / Math.sqrt(Number(area.value)))
+      update_grid()
+    }, options)
+    const manual = () => { area.value = ''; update_grid() }
+    population.addEventListener('change', manual, options)
+    size.addEventListener('input', manual, options)
     rate.addEventListener('change', update_grid, options)
     play.addEventListener('click', () => {
       if (running) { pause(); return }
@@ -327,6 +343,7 @@ export async function mount_crystal(canvas: HTMLCanvasElement, report: HTMLOutpu
       zoom.value = String(view.zoom * 100)
       copies.checked = false
       handful.checked = false
+      area.value = ''
       population.value = '100'
       size.max = '42'
       size.value = '40'

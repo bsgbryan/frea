@@ -196,8 +196,8 @@ async function crystal_checks(device) {
     const buffer = device.createBuffer({ size: width * height * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST })
     const crystal = new Crystal(device, 'rgba8unorm', width, height)
     const view = initial_view()
-    const frame = async () => {
-      crystal.draw(target, view)
+    const frame = async (background = true) => {
+      crystal.draw(target, view, background)
       const encoder = device.createCommandEncoder()
       encoder.copyTextureToBuffer({ texture: target }, { buffer, bytesPerRow: width * 4 }, [width, height])
       device.queue.submit([encoder.finish()])
@@ -242,6 +242,20 @@ async function crystal_checks(device) {
         const comparison = preview.cloneNode()
         comparison.getContext('2d').putImageData(new ImageData(await compare(), width, height), 0, 0)
         window.comparison_preview = comparison
+        window.coverage = []
+        for (const [population, pixels] of [[1,400],[4,200],[16,100],[64,50],[256,25]]) {
+          Object.assign(view, { population, pixels })
+          const mask = await frame(false)
+          const counts = [0,0,0]
+          for (let p = 0; p < width * height; p++)
+            if (mask[p*4+3]) counts[Math.floor((p % width) / 384)]++
+          check(counts.every(n => n > 60000 && n < 100000), 'missing coverage')
+          check(Math.max(...counts) - Math.min(...counts) < counts[0] * .02, 'area methods disagree')
+          window.coverage.push(counts)
+        }
+        const reference = window.coverage[0][0]
+        check(window.coverage.flat().every(n => Math.abs(n-reference) < reference * .05), 'unequal area')
+        view.population = 0
         for (const bad of [{ population: 1001 }, { population: -1 }])
           rejects(() => crystal.draw(target, { ...view, ...bad }), 'Invalid ruby population')
         for (const bad of [{ pixels: 15 }, { pixels: 3 }, { pixels: NaN }, { shoulder: .035 }, { compare: false }])
@@ -441,11 +455,11 @@ async function graphics(measure) {
     const crystal_ms = await crystal_checks(device)
     const gpu_us = timed ? [] : null
     if (timed) {
-      const cases = measure === 'handful' ? [[1,12],[10,12],[100,12],[1000,12],[10,48],[10,96],[10,12]] : [[0,40]]
+      const cases = measure === 'area' ? [[1,400],[4,200],[16,100],[64,50],[256,25],[1,400]] : measure === 'handful' ? [[1,12],[10,12],[100,12],[1000,12],[10,48],[10,96],[10,12]] : [[0,40]]
       for (const [population, pixels] of cases) gpu_us.push(await crystal_timings(device, population, pixels))
     }
     check(!await device.popErrorScope(), 'WebGPU validation error')
-    return { samples, focus_ms, crystal_ms, gpu_us }
+    return { samples, focus_ms, crystal_ms, gpu_us, coverage: window.coverage }
   } finally {
     device.destroy()
   }
