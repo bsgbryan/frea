@@ -426,7 +426,7 @@ export function draw_status(camera: Camera, submitted: number, rebuilt: number, 
   return `Analytic · 4 shared cuts · ${rebuilt} rebuilt · ${submitted} of 60 submitted · ${(population-submitted)*camera.sides*9} triangles skipped · ${uploaded} B uploaded · path ${camera.z.toFixed(1)}`
 }
 
-async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement) {
+export async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement, observer = location.hash.slice(1), signal?: AbortSignal) {
   const detail = document.querySelector('#detail')
   if (!(detail instanceof HTMLSelectElement)) throw new Error('Missing cavern controls')
   status.textContent = 'Starting WebGPU: requesting an adapter…'
@@ -434,7 +434,9 @@ async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement) {
   const adapter = await navigator.gpu?.requestAdapter()
   if (!adapter || !context) throw new Error('Use a WebGPU browser in a secure context.')
   status.textContent = 'Starting WebGPU: requesting a device…'
+  if (signal?.aborted) return
   const device = await adapter.requestDevice()
+  if (signal?.aborted) { device.destroy(); return }
   status.textContent = 'Starting cavern: preparing the first frame…'
   const lifetime = new AbortController()
   const options = { signal: lifetime.signal }
@@ -454,6 +456,7 @@ async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement) {
     status.textContent = 'WebGPU interrupted. Reload to retry.'
     stop()
   }
+  signal?.addEventListener('abort',stop,options)
   window.addEventListener('pagehide',stop,options)
   device.addEventListener('uncapturederror',fail,options)
   void device.lost.then(fail)
@@ -470,11 +473,11 @@ async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement) {
     let capacity = 1, pending = 0, peak = 0, checking = false
     let epoch = 0
     let pacer: Pacer | undefined, waiting_since: number | undefined
-    const observer = location.hash.slice(1)
+
     const strategy = ['early','two','probe','baseline'].includes(observer) ? observer : 'auto'
     const timing = new Float64Array(2)
     let record: Recorder | undefined
-    let views = 0, panel = -Infinity, ready = false, drawn = NaN, rebuilt = 0, queue = -1
+    let views = 0, panel = -Infinity, ready = false, drawn = NaN, yaw = 0, rebuilt = 0, queue = -1
     const report = () => ({observer:['full','4hz','baseline','off'].includes(observer) ? observer : 'quiet',
       strategy:pacer?.strategy,probe_ms:pacer?.probe_ms,trial:pacer?.trial && {...pacer.trial},
       study:'frea-walk-v1',policy:limit.value,capacity,peak,views,worst_wait_ms:pacer?.worst,
@@ -482,7 +485,7 @@ async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement) {
         queue>20 ? 'over budget' : queue<12 ? 'headroom' : 'in range'),
       decision:pacer?.decision && {...pacer.decision},presentation:george ? 'steady fine' : grain.value,budget:record?.budget(pacer?.worst),data:record?.report()})
     Object.defineProperties(canvas,{
-      walkState:{get:() => ({drawn,rebuilt,capacity,pending,peak,queue,views,grain:camera.grain,george:!!george,
+      walkState:{get:() => ({drawn,yaw,rebuilt,capacity,pending,peak,queue,views,grain:camera.grain,george:!!george,
         ready:ready && !lifetime.signal.aborted && !frame && !checking && !inspecting && !dirty})},
       walkReport:{value:report}
     })
@@ -555,6 +558,7 @@ async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement) {
           pending++
           peak = Math.max(peak,pending)
           drawn = camera.z
+          yaw = camera.yaw
           rebuilt = result.rebuilt
           if (!ready) {
             status.textContent = ''

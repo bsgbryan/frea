@@ -31,6 +31,17 @@ test('the quiet observer stays offline and out of normal walks', async () => {
   expect(new TextEncoder().encode(page).length).toBeLessThan(65536)
 })
 
+test('portable reversal study is offline and separate from the viewer', async () => {
+  const build = await Bun.build({entrypoints:['scratch/turns.js'],minify:true,target:'browser',format:'iife',loader:{'.wgsl':'text'}})
+  expect(build.success).toBe(true)
+  const page = inline_cavern(await Bun.file('scratch/turns.html').text(),await build.outputs[0].text(),'turns')
+  expect(page).toContain('frea-turns-v1')
+  expect(page).toContain("connect-src 'none'")
+  expect(page).toContain('first_motion_ms')
+  expect(page).not.toMatch(/fetch\(|sendBeacon|localStorage|XMLHttpRequest|WebSocket|userAgent|<script[^>]*\bsrc=|pressure_trials/)
+  expect(new TextEncoder().encode(page).length).toBeLessThan(65536)
+})
+
 test('the cavern reuses the family shader without the browser harness', async () => {
   const result = await Bun.build({ entrypoints: ['scratch/cavern.ts'], minify: true, target: 'browser', format: 'iife', loader: { '.wgsl': 'text' } })
   expect(result.success).toBe(true)
@@ -46,7 +57,7 @@ test('the cavern reuses the family shader without the browser harness', async ()
   expect(bundled).not.toMatch(/PerformanceObserver|long-animation-frame|pacing_checks/)
   expect(bundled).not.toMatch(/sendBeacon|XMLHttpRequest|localStorage|WebSocket|userAgent|recorder_checks/)
   expect(bundled).not.toContain('frea-rhythm-v1')
-  expect(bundled).not.toMatch(/burst_trials|jeweler_trials|crossing_trials|fn consume/)
+  expect(bundled).not.toMatch(/pressure_trials|frea-turns-v1|burst_trials|jeweler_trials|crossing_trials|fn consume/)
   expect(bundled).toContain('slow empty queue')
   expect(bundled).not.toMatch(/createQuerySet|clock_trials|population_trials|feature_limits|submission_trials|near_feature/)
   expect(bundled).not.toMatch(/WebAssembly|fetch\(|resolveQuerySet|cavern_checks|promise_holds|walk_trials/)

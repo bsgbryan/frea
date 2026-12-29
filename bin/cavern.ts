@@ -1,5 +1,5 @@
 // Frea · keep local file loading independent of access to sibling folders.
-export function inline_cavern(page: string, bundle: string, name: 'cavern' | 'crossing' | 'rhythm' = 'cavern') {
+export function inline_cavern(page: string, bundle: string, name: 'cavern' | 'crossing' | 'rhythm' | 'turns' = 'cavern') {
   const tag = `<script src="../build/${name}.js"></script>`
   if (page.split(tag).length !== 2 || !bundle.trim() || /<\/script|<!--/i.test(bundle))
     throw new Error('Invalid standalone cavern input')
@@ -13,11 +13,11 @@ if (import.meta.main) {
   const html = inline_cavern(await Bun.file('scratch/cavern.html').text(), bundle)
   await Bun.write('build/cavern.js', bundle)
   await Bun.write('build/cavern.html', html)
-  for (const [name,extension] of [['crossing','js'],['rhythm','ts']] as const) {
+  for (const [name,extension] of [['crossing','js'],['rhythm','ts'],['turns','js']] as const) {
     const study = await Bun.build({ entrypoints: [`scratch/${name}.${extension}`], minify: true, target: 'browser', format: 'iife', loader: { '.wgsl': 'text' } })
     if (!study.success || study.outputs.length !== 1) throw new Error(`Failed to build ${name}`)
     const page = inline_cavern(await Bun.file(`scratch/${name}.html`).text(), await study.outputs[0].text(), name)
     await Bun.write(`build/${name}.html`,page)
   }
-  console.log('Standalone pages: build/cavern.html, build/crossing.html and build/rhythm.html')
+  console.log('Standalone pages: build/cavern.html, build/crossing.html, build/rhythm.html and build/turns.html')
 }

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frea · I changed my mind</title>
+<style>
+  body {box-sizing:border-box;margin:auto;padding:8px;display:flex;flex-direction:column;align-items:center;gap:6px;height:100dvh;background:#0d0b19;color:#fff0de;font:15px/1.3 system-ui;text-align:center}
+  main {flex:1;min-height:100px;width:100%;container-type:size;display:grid;place-items:center}
+  canvas {width:min(100cqw,160cqh,1152px);height:auto;pointer-events:none}
+  section {display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px}
+  button,select,a {font:inherit;color:inherit;background:#33243e;padding:4px 8px;border:1px solid #ad788a;border-radius:7px}
+  output {color:#ffcd92} output:empty {display:none}
+</style>
+<strong>I changed my mind · Offline walk</strong>
+<main><canvas id="route" width="1152" height="720" aria-label="Automated cavern walk"></canvas></main>
+<section><label>Start <select id="policy"><option>auto</option><option>early</option><option>probe</option><option>two</option></select></label>
+<button id="run">Walk</button><button id="cancel" disabled>Cancel</button><a id="save" hidden>Save JSON</a></section>
+<output id="status">Loading walk…</output><output id="progress"></output>
+Keep visible. Reload for each walk. No upload.
+<!-- Fixed viewer inputs; the study drives only camera keys. -->
+<div hidden><select id="mode"><option>Explore</option></select><select id="speed"><option>2.5</option></select><select id="grain"><option>Original</option></select><select id="detail"><option>18</option></select><select id="limit"><option>Auto</option></select></div>
+<script src="../build/turns.js"></script>
+</html>

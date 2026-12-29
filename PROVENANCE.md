@@ -8,6 +8,8 @@ At `4aa295a` Mira (ChatGPT) recorded Bryan Maynard’s MVP direction relayed by 
 
 ## Red crystal study
 
+Bryan Maynard approved immediate motion, in-flight reversals and comparison across machines. Mira (ChatGPT) extended the existing `b7e8bee` cavern study in `bin/cavern.ts`, `scratch/cavern.ts`, `scratch/turns.html`, `scratch/turns.js`, `test/browser.py`, `test/scratch/crystal.test.ts`, `README.md`, `CRYSTALS.md`, `CONTINUITY.md` and `PROVENANCE.md`; `build/turns.html` is an ignored local derivative of the viewer and study under unchanged terms, with no outside material, new license or automatic sharing.
+
 Bryan Maynard approved preserving both decision principles from the entrance trials. Mira (ChatGPT) extended the existing guidance at `16bf724` in `AGENTS.md`, `src/Yggdrasil/README.md` and `PROVENANCE.md` with original examples and limits under unchanged terms.
 
 Bryan Maynard approved comparing four startup policies and investigating presentation evidence. Mira (ChatGPT) extended the pending `23bfd62` cavern in `scratch/cavern.ts`, `test/browser.js`, `test/browser.py`, `test/scratch/crystal.test.ts`, `README.md`, `CRYSTALS.md`, `CONTINUITY.md` and `PROVENANCE.md` under existing terms; original local work and ignored build derivatives only, no external material or new licensing boundary.

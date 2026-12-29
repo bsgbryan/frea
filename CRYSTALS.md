@@ -12,6 +12,29 @@ What can we stop doing without losing the glint on a ruby? Bryan Maynard asked M
 
 **Group by what changes together.** Ask how many distinct local shapes there are, how often they change, and how many change independently. A static crowd suggests shared geometry; an occasional edit suggests caching; continuous independent changes might favor a field. These are hypotheses. Compare equal outputs, not just counts. A compiler could narrow safe choices; George may only pick approved presentation fidelity within the author's bounds. He cannot remove a stone or change what it does. Compare with fixed fidelity and no viewer before calling this a tuner.
 
+## I changed my mind
+
+What if I walk into the cavern before the entrance draw finishes, then immediately turn back? [Run the offline walk](README.md#take-the-reversal-test-too). The previous [warm comparison](#the-first-few-frames) deliberately waited for the entrance notification. This one does not. Both use the same viewer, original grain, polished cut and 1152 × 720 canvas. The normal viewer still defaults to Auto.
+
+`frea-turns-v1` starts the clock at Walk, including adapter and device setup but not page load. A mutation observer sees the entrance submission and presses W while its completion notification is outstanding. At external callback 32 switch to S and turn right, at 64 switch to W and stop turning, at 96 release, at 98 restart backwards, at 120 release. Require six consecutive settled observations with stable submitted depth, yaw and moving view count. Reject hidden or cancelled walks, device failure, missing responses, or runs exceeding 600 callbacks or 20 seconds. Reload for a new viewer. A slow machine that cannot complete a leg is **incomplete**, not evidence of zero delay.
+
+`entrance_ms` ends at W dispatch; `first_motion_ms` ends when the harness observes a submitted depth beyond the entrance; `after_input_ms` is their difference. `changes` records pending notifications, capacity and time until submitted depth crosses the last submitted depth in the new direction. This can include catching up with motion that had not yet been drawn. `limits` records [external callback, observed allowance] changes. `stopped` and `restarted` count outstanding notifications, not milliseconds. `walk` uses the [quiet recorder](#catch-it-in-the-wild). Polling itself costs work. No clock establishes physical display latency. Compare **within** a machine and run order before comparing machines; the route is time-based, not identical poses.
+
+### Immediate results
+
+M1 Max, macOS 27.3 arm64, WebGPU backend unverified. `bun run test:browsers --cavern --rhythm` with the [fixture](README.md#browser-checks), fresh standalone pages, 830 × 560 outer window. Auto, Early, Probe, Two then reverse. Final matrix, first / reverse, ms. All changes below had at least one outstanding notification.
+
+| Firefox 162.0.1 | W to motion | Walk to motion | First reversal | Second reversal |
+|---|---:|---:|---:|---:|
+| Auto | 58 / 100 | 69 / 106 | 68 / 68 | 126 / 6 |
+| Early | 24 / 24 | 28 / 30 | 8 / 42 | 7 / 9 |
+| Probe | 91 / 100 | 99 / 104 | 84 / 74 | 7 / 8 |
+| Two | 8 / 8 | 17 / 14 | 6 / 42 | 8 / 9 |
+
+Two retained both slots in both Firefox passes and moved to three at callback 64. At the first reversal both slots were occupied in both passes. The 42 ms observation therefore did **not** require rollback. Probe did not open a provisional slot before motion; the ordinary policy later raised the limit. In a preliminary matrix before logging allowance changes, Two's first reversal took 82 / 37 ms and Early's took 10 / 9 ms. Neither small sample gives a dependable ranking for reversals. Don't infer queue age from depth alone.
+
+Chrome 159.0.8154.113: W to motion fell from Auto 16.2 / 16.7 to Two 6.5 / 6.2 ms. First reversals were 8.3 / 8.2 versus 7.6 / 10.5 ms. Safari 27.3: W to motion 17 / 18 versus 17 / 15 ms; first reversals 17 / 18 versus 15 / 17 ms. Both browsers returned Two to one at callback 16. Safari submitted 118 moving views in every pass. These are observations, not a universal preference or a discrete GPU result.
+
 ## The first few frames
 
 If a second slot costs nothing when it goes unused, why wait for a hitch to try it? That premise needs checking: capacity is not occupancy, and extra queued work can age a view. Bryan requested a comparison, not a change to the default. The [quiet viewer](README.md#evening-below-the-ridge) keeps 16-opportunity Auto. Load a fresh page with one fragment to opt in; no browser identity, persisted choice, change to grain or extra warmup draw.

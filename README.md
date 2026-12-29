@@ -131,6 +131,10 @@ Run `bun run cavern` on the development Mac. Copy **only `build/crossing.html`**
 2. Choose the preference, select **Run comparison** and keep the page visible. A hidden or cancelled run is incomplete; rerun from the beginning. Reload if the device is lost. The scene is rendered offscreen.
 3. Review the report and click **Save JSON**. Repeat three times per configuration using the same file and browser version where possible. Rename each file locally. Send Bryan’s chosen reports and the configuration notes together, not screenshots of private system information. Nothing is uploaded automatically. [Workload and columns](CRYSTALS.md#portable-comparison-v1).
 
+### Take the reversal test too
+
+For pacing rather than transfers, copy **`build/turns.html`** from the same build. Open it offline, choose **auto**, click **Walk** and keep the window visible without touching the controls. The camera starts immediately, reverses, turns, stops and restarts. **Save JSON** after completion. Reload between runs, including after cancellation or interruption. Try auto → early → probe → two, then reverse the order. For a shorter comparison use auto → two → two → auto. Keep repeats separate with the same environment notes as above; no machine identifier is recorded. The report includes timing, scheduler decisions and the scripted camera path, not a video. Review before sharing. [What counts as a reversal?](CRYSTALS.md#i-changed-my-mind)
+
 ## Browser checks
 
 What if the worker carrying a warning disappears before the warning arrives? `bun run test:browsers` checks the saved world in a fresh worker, then checks actual pixels separately. It runs Google Chrome, Mozilla Firefox and Apple Safari in sequence. A missing or failed browser fails the suite.

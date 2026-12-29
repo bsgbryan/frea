@@ -417,6 +417,54 @@ def rhythm(session: BrowserSession) -> None:
             print('Hitch window',trace)
 
 
+def immediate_walk(session: BrowserSession) -> None:
+    page = (ROOT / 'build/turns.html').as_uri()
+    session.set_window_size(830,560)
+    session.get(page)
+    cancelled: object = session.execute_script('''
+      document.querySelector('#run').click()
+      document.querySelector('#cancel').click()
+      return document.querySelector('#save').hidden && document.querySelector('#progress').textContent.startsWith('Cancelled')
+    ''')
+    require(cancelled is True, 'Immediate cancellation failed')
+    modes = ['auto','early','probe','two']
+    for name in modes + modes[::-1]:
+        session.get('about:blank')
+        session.get(page)
+        result: object = session.execute_async_script('''
+          const done = arguments[0], el = id => document.getElementById(id)
+          const original = URL.createObjectURL
+          let saved
+          URL.createObjectURL = blob => { saved = blob; return original.call(URL,blob) }
+          el('policy').value = 'POLICY'
+          el('run').click()
+          const until = performance.now()+22000
+          async function check() {
+            if (performance.now()>until || document.hidden) return done(false)
+            if (!el('cancel').disabled) return setTimeout(check,50)
+            if (!saved || el('save').hidden || !el('save').href.startsWith('blob:') || saved.size>16384 ||
+                document.documentElement.scrollHeight>innerHeight || document.documentElement.scrollWidth>innerWidth ||
+                performance.getEntriesByType('resource').length) return done(false)
+            const data = JSON.parse(await saved.text()), w = data.walk
+            if (data.study!=='frea-turns-v1' || data.strategy!=='POLICY' || w.strategy!==data.strategy ||
+                data.initial_pending!==1 || data.yaw<=0 || w.peak>3 || w.views<3 || w.data.updates ||
+                data.changes.length!==2 || !data.changes.every((c,i)=>c.direction===(i ? 1 : -1) &&
+                  c.pending>=0 && c.pending<=3 && Number.isFinite(c.response_ms) && c.response_ms>=0) ||
+                Math.abs(data.first_motion_ms-data.entrance_ms-data.after_input_ms)>.01) return done(false)
+            if (!data.limits.length || data.limits.length>12 || !data.limits.every(([at,n],i)=>
+                n>=1 && n<=3 && at>(data.limits[i-1]?.[0] ?? 0))) return done(false)
+            if (data.strategy==='two' && (typeof w.trial?.retained!=='boolean' || data.limits[0][1]!==2)) return done(false)
+            done([data.entrance_ms,data.after_input_ms,data.first_motion_ms,w.worst_wait_ms,w.views,
+              ...data.changes.flatMap(c=>[c.pending,c.response_ms]),data.stopped,data.restarted,
+              ...data.changes.map(c=>c.capacity),w.trial ? Number(w.trial.retained)+1 : 0,...data.limits.flat()])
+          }
+          check()
+        '''.replace('POLICY',name))
+        if not is_list(result) or not 16<=len(result)<=38 or len(result)%2:
+            raise ValueError('Incomplete immediate walk: '+name)
+        print('Immediate',name,[round(timing(v,22000,'Invalid immediate timing'),2) for v in result],flush=True)
+
+
 def offline_crossing(session: BrowserSession) -> None:
     session.get((ROOT / 'build/crossing.html').as_uri())
     session.set_window_size(830, 560)
@@ -910,6 +958,7 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
     offline_cavern(session)
     if '--rhythm' in sys.argv:
         presentation(session)
+        immediate_walk(session)
         live_observers(session, url)
         rhythm(session)
     if '--cavern' in sys.argv:
