@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frea · The crystal gallery</title>
+<style>
+  * {box-sizing:border-box} body {color:#fff0dc;background:#100e1b;font:16px/1.5 system-ui;max-width:1200px;margin:auto;padding:24px}
+  h1 {font:normal clamp(28px,4vw,46px) Georgia,serif;margin:8px 0 16px}
+  canvas {width:100%;display:block;border-radius:14px;background:#191527;touch-action:none}
+  a,small,output {color:#ffcf93} small {letter-spacing:.22em}
+  section {display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin:16px 0}
+  select,button {font:inherit;color:inherit;background:#302239;border:1px solid #ac7985;border-radius:8px;padding:5px 10px}
+  input {accent-color:#ff7588} [hidden] {display:none}
+</style>
+<small>FREA · STUDY 02</small>
+<h1>A family of crystals</h1>
+<canvas id="gallery" width="1152" height="720" tabindex="0" aria-label="Sixteen rubies, grouped by cut"></canvas>
+<section>
+  <label>Profiles <select id="profiles"><option value="1">One shared</option><option value="4" selected>Four families</option><option value="16">Sixteen unique</option></select></label>
+  <label><input id="separate" type="checkbox"> Separate mesh per stone</label>
+  <button id="edit">Change first profile</button>
+  <label>Turn <input id="angle" type="range" min="0" max="360" value="15"></label>
+  <button id="reset">Reset</button>
+</section>
+<output id="stats">Waiting for WebGPU…</output>
+<p>Compare sharing with separate copies. Changing the first profile affects only its members. Turning a stone never changes its cut.</p>
+<a href="crystal.html">Back to the table</a>
+<script src="../build/gallery.js"></script>
+</html>

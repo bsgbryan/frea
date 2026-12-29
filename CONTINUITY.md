@@ -4,6 +4,8 @@ Does the captain know about the bridge because the camera can see it? No. The ho
 
 ## Where to resume
 
+**Family study:** [Sixteen stones](CRYSTALS.md#a-family-of-crystals) extend `d809d6e`. Distinguish one shared profile edit from edits to individual instances. Do not infer field support for asymmetric cuts.
+
 **2026-12-29:** Follow the [crystal investigation log](CRYSTALS.md) for the durable measurements and next experiments. The equal-area sweep passed in the three browsers below. Differences between repeats rule out choosing a threshold from one run.
 
 **Current experiment · 2026-12-28.** [A Handful of Rubies](README.md#a-handful-of-rubies) extends `9339631` with three instanced grids and bounded deformation. See [the four responsibilities](src/Yggdrasil/README.md) and Legion `44d5b4f`. Chrome, Firefox and Safari passed `--handful` on the Mac below, including the tilted silhouette control and reset behind an outstanding GPU submission. Rebuild counts are per shared cut; the GPU intervals cover separate passes, not whole changing frames. Next compare equal projected areas with different instance counts and measure independent shape variants before proposing a switching policy. No tuner, host bridge or Pi conclusion.

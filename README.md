@@ -90,6 +90,10 @@ With [browser prerequisites](#browser-checks), `bun run test:browsers --handful`
 
 The repeat isn't identical. Even the two mesh controls differ. Inspect the printed ranges before comparing methods; these data do not establish a switching threshold. The regular suite checks every cell center including empty cells, compares tilted red silhouettes at 480 px (less than 1% mask disagreement), tests shoulder changes, invalid inputs, reset and rebuild counts. That is not proof of visual equivalence at every size or evidence of a working [George](src/Yggdrasil/README.md).
 
+### A family of crystals
+
+Run `bun run gallery` then `open scratch/gallery.html`. Turn sixteen rubies, try one, four or sixteen profiles and toggle **Separate mesh per stone**. Watch the vertex bytes rather than the picture. Now change the first profile. Which stones changed, and how many meshes had to be rebuilt? See [the family results](CRYSTALS.md#a-family-of-crystals). `bun run test:browsers --family` captures `build/family.png` from Chrome after the offscreen checks.
+
 ## A little ferry in focus
 
 Look at the badge on the captain’s hat, then at the cottages on the far bank. The same image is sharp in one place and soft in the other. With the [browser setup](#browser-checks) below, run `bun run test:browsers --preview` to render the [procedural study](scratch/captain.ts) through [Xenon’s tilt-shift pass](src/Xenon/README.md#tilt-shift). This writes or replaces `build/captain.png` locally from Chrome’s GPU readback. The illustration is a camera experiment, **not** the live 3D world. No Legion state drives the picture.

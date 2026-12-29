@@ -76,7 +76,12 @@ def resources() -> dict[str, tuple[str, bytes]]:
     crystal = subprocess.check_output(['bun', 'build', 'scratch/crystal.ts', '--target=browser',
                                        '--format=iife', '--loader', '.wgsl:text'], cwd=ROOT, timeout=20)
     page = (ROOT / 'scratch/crystal.html').read_bytes().replace(b'../build/crystal.js', b'crystal.js')
+    gallery = subprocess.check_output(['bun', 'build', 'scratch/gallery.ts', '--target=browser',
+                                       '--format=iife', '--loader', '.wgsl:text'], cwd=ROOT, timeout=20)
+    html = (ROOT / 'scratch/gallery.html').read_bytes().replace(b'../build/gallery.js', b'gallery.js')
     return {
+        'gallery.html': ('text/html', html),
+        'gallery.js': ('text/javascript', gallery),
         'crystal.html': ('text/html', page),
         'crystal.js': ('text/javascript', crystal),
         '': ('text/html', b'<!doctype html><title>Frea test</title><script type=module src="suite.js"></script>'),
@@ -180,6 +185,8 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
     print(f'18 tilt-shift readbacks: {elapsed:.1f} ms including setup and disposal')
     crystal_ms = timing(result.get('crystal_ms'), 30000, 'Crystal exceeded 30 s watchdog')
     print(f'Crystal lifecycle and readback: {crystal_ms:.1f} ms')
+    gallery_ms = timing(result.get('gallery_ms'), 30000, 'Gallery exceeded 30 s watchdog')
+    print(f'Gallery lifecycle and readback: {gallery_ms:.1f} ms')
     if measure:
         if area:
             coverage = result.get('coverage')
@@ -210,8 +217,8 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
                         print(case, label, 'us', us)
                     summary.append(f'{label} {statistics.median(us):.2f} [{min(us):.2f},{max(us):.2f}]')
                 print(case, 'GPU us median [min,max]:', ', '.join(summary))
-    if name == 'Chrome' and ('--crystal' in sys.argv or handful or '--compare' in sys.argv):
-        study = 'handful' if handful else 'comparison' if measure else 'crystal'
+    if name == 'Chrome' and ('--crystal' in sys.argv or handful or '--compare' in sys.argv or '--family' in sys.argv):
+        study = 'family' if '--family' in sys.argv else 'handful' if handful else 'comparison' if measure else 'crystal'
         image: object = session.execute_script(f'return window.{study}_preview.toDataURL().split(",")[1]')
         if not isinstance(image, str):
             raise ValueError('Missing crystal preview')
@@ -281,6 +288,22 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
       ready()
     ''')
     require(controls is True, 'Crystal controls failed')
+    session.get(url + 'gallery.html')
+    family: object = session.execute_async_script('''
+      const done = arguments[0], el = id => document.getElementById(id)
+      const until = performance.now() + 12000
+      function ready() {
+        if (performance.now() > until) return done(false)
+        if (!el('stats').textContent.startsWith('4 meshes')) return requestAnimationFrame(ready)
+        el('separate').click()
+        el('edit').click()
+        if (!el('stats').textContent.startsWith('16 meshes · 4 rebuilt')) return done(false)
+        el('reset').click()
+        done(el('stats').textContent.startsWith('4 meshes') && !el('separate').checked)
+      }
+      ready()
+    ''')
+    require(family is True, 'Gallery controls failed')
     print(f'PASS: 16 records, 9 compute + draw checks; median {statistics.median(samples):.2f} ms,',
           f'max {max(samples):.2f} ms', flush=True)
 

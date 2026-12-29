@@ -1,4 +1,5 @@
 import { Crystal, initial_view, deformation, grid } from '../scratch/crystal.ts'
+import { Gallery, family_view } from '../scratch/gallery.ts'
 import TiltShift from '../src/Xenon/TiltShift.ts'
 import { captain_study } from '../scratch/captain.ts'
 import Cube from '../src/Athenaeum/meshes/Cube.ts'
@@ -434,6 +435,76 @@ async function crystal_timings(device, population = 0, pixels = 40) {
   }
 }
 
+async function gallery_checks(device) {
+  const start = performance.now()
+  const target = device.createTexture({ size: [1152,720], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC })
+  const buffer = device.createBuffer({ size: 1152*720*4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST })
+  const scene = new Gallery(device, 'rgba8unorm')
+  const view = family_view()
+  function reject(reason, bad) {
+    try { scene.draw(target, bad) } catch (e) { check(e.message === reason, 'wrong gallery diagnostic'); return }
+    throw new Error('missing gallery diagnostic')
+  }
+  const read = async () => {
+    const encoder = device.createCommandEncoder()
+    encoder.copyTextureToBuffer({ texture: target }, { buffer, bytesPerRow: 4608 }, [1152,720])
+    device.queue.submit([encoder.finish()])
+    await buffer.mapAsync(GPUMapMode.READ)
+    const pixels = new Uint8ClampedArray(buffer.getMappedRange()).slice()
+    buffer.unmap()
+    return pixels
+  }
+  const preview = (name, pixels) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 1152
+    canvas.height = 720
+    canvas.getContext('2d').putImageData(new ImageData(pixels,1152,720),0,0)
+    window[name] = canvas
+  }
+  try {
+    for (const invalid of [{profiles:0},{profiles:17},{sides:7},{angle:NaN},{separate:1}])
+      reject('Invalid family', { ...view, ...invalid })
+    for (const profiles of [4,1,16]) {
+      const grouped = { ...view, profiles }
+      const result = scene.draw(target, grouped)
+      check(result.bytes === profiles * 15552 && result.meshes === profiles, 'wrong family storage')
+      const original = await read()
+      for (let id = 0; id < 16; id++) {
+        const pos = ((90+180*Math.floor(id/4))*1152 + 144+288*(id%4))*4
+        check(original[pos] > original[pos+1]+50, 'missing specimen')
+      }
+      if (profiles === 4) preview('family_preview',original)
+      const update = scene.draw(target, { ...grouped, edited:true })
+      check(update.rebuilt === 1 && update.uploaded === 64, 'unrelated family rebuilt')
+      const changed = await read()
+      const affected = new Set()
+      for (let i=0; i<changed.length; i+=4) {
+        if (changed[i] !== original[i] || changed[i+1] !== original[i+1] || changed[i+2] !== original[i+2])
+          affected.add(Math.floor(i/(4*1152*180))*4 + Math.floor((i/4%1152)/288))
+      }
+      check(affected.size === 16/profiles && [...affected].every(id => id < 16/profiles), 'edit escaped family')
+      const copies = { ...grouped, separate:true }
+      const distinct = scene.draw(target, copies)
+      check(distinct.bytes === 248832 && (await read()).every((v,i) => v === original[i]), 'sharing changed pixels')
+      check(scene.draw(target, { ...copies, edited:true }).rebuilt === 16/profiles, 'wrong individual rebuild count')
+    }
+    for (let i=0; i<32; i++) {
+      scene.draw(target,{ ...view, profiles:i%2 ? 1 : 16, angle:i, sides:i%2 ? 6 : 18 })
+      if (i%4 === 3) await device.queue.onSubmittedWorkDone()
+    }
+    scene.draw(target,view)
+    check(scene.draw(target,{...view,angle:2}).rebuilt === 0, 'rotation rebuilt cut')
+    await device.queue.onSubmittedWorkDone()
+  } finally {
+    scene.dispose()
+    scene.dispose()
+    target.destroy()
+    buffer.destroy()
+  }
+  reject('Gallery disposed', view)
+  return performance.now()-start
+}
+
 async function graphics(measure) {
   const adapter = await navigator.gpu?.requestAdapter()
   check(adapter, 'WebGPU adapter unavailable')
@@ -453,13 +524,14 @@ async function graphics(measure) {
     }
     const focus_ms = await focus_checks(device)
     const crystal_ms = await crystal_checks(device)
+    const gallery_ms = await gallery_checks(device)
     const gpu_us = timed ? [] : null
     if (timed) {
       const cases = measure === 'area' ? [[1,400],[4,200],[16,100],[64,50],[256,25],[1,400]] : measure === 'handful' ? [[1,12],[10,12],[100,12],[1000,12],[10,48],[10,96],[10,12]] : [[0,40]]
       for (const [population, pixels] of cases) gpu_us.push(await crystal_timings(device, population, pixels))
     }
     check(!await device.popErrorScope(), 'WebGPU validation error')
-    return { samples, focus_ms, crystal_ms, gpu_us, coverage: window.coverage }
+    return { samples, focus_ms, crystal_ms, gallery_ms, gpu_us, coverage: window.coverage }
   } finally {
     device.destroy()
   }

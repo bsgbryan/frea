@@ -12,6 +12,18 @@ What can we stop doing without losing the glint on a ruby? Bryan Maynard asked M
 
 **Group by what changes together.** Ask how many distinct local shapes there are, how often they change, and how many change independently. A static crowd suggests shared geometry; an occasional edit suggests caching; continuous independent changes might favor a field. These are hypotheses. Compare equal outputs, not just counts. A compiler could narrow safe choices; George may only pick approved presentation fidelity within the author's bounds. He cannot remove a stone or change what it does. Compare with fixed fidelity and no viewer before calling this a tuner.
 
+## A family of crystals
+
+[Open the gallery](README.md#a-family-of-crystals). One tall profile, four families including a broad stone and two leaning crowns, or sixteen distinct profiles. Turn each column differently. Compare each population with itself: switching from grouped geometry to sixteen separate buffers must reproduce every RGBA byte within each browser. Profiles, not spelling or orientation, identify compatible geometry. This analytic cutter reuses the table's edge points and triangle writer. The asymmetric cuts do not inherit the original field's distance bound.
+
+| Profiles | Shared vertex bytes | Separate vertex bytes | Cells changed by first profile | Shared / separate rebuilds |
+|---|---:|---:|---:|---:|
+| 1 | 15,552 | 248,832 | 16 | 1 / 16 |
+| 4 | 62,208 | 248,832 | 4 | 1 / 4 |
+| 16 | 248,832 | 248,832 | 1 | 1 / 1 |
+
+Counts are requested buffer bytes, not total driver memory. Add 48 bytes of shared uniforms and 16 per allocated cut; each draw uploads the 48 plus 16 per rebuilt slot. One dispatch per changed slot, one instanced draw per mesh. At four profiles the same picture needs 75% fewer reserved vertex bytes, not necessarily 75% less time. At sixteen unique profiles sharing saves nothing. Tests compare every affected cell, rotation without rebuilding and 32 changes between one and sixteen slots with recovery. The 30-second gallery watchdog includes setup, readback and disposal; not a frame time. The first matrix reported a Firefox WebDriver timeout after the readbacks. Both control scripts passed in an isolated Firefox session; cause unconfirmed.
+
 ## The weight of a pixel · 2026-12-29
 
 In [the viewer](README.md#a-crystal-on-the-table), enable **A Handful of Rubies** and select **Equal area**. Each square grid holds count × nominal height² at 160,000, not 160,000 occupied pixels. Hold the polished cut and pose fixed. In a separate untimed render, omit the background, clear to transparent and count written alpha per panel. The browser test requires each coverage within 5% of the first analytic result and the three methods within 2% of one another in each layout. It also rejects missing stones. This compares coverage, not fragment invocations, overdraw, identical outlines or visual quality.
