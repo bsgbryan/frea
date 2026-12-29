@@ -8,6 +8,10 @@ Start with the current request. Once per session, where the local owner has opte
 
 For a handoff or next phase, read [CONTINUITY.md](CONTINUITY.md) and verify the relevant checkout, caller and artifacts. Follow the project and module guides below. Don’t equate working fixtures with a production bridge or development checks with release permission.
 
+## Start with a useful, reversible step
+
+Bryan’s MVP rule, relayed by Ada: solve known and likely cases first, protect against serious failures, and show a working result beside the simplest credible baseline. Let the real scene reveal what needs optimization before building general infrastructure. Keep validation proportional without skipping mandatory browser or safety checks. Explain what remains untested.
+
 ## Reuse development work, not permissions
 
 Bryan Maynard asks us to notice repeated work by people and agents, not just repeated code. Before rebuilding a command, configuration, browser fixture, shader check, dataset, diagram, report, checklist or handoff, look for its authoritative source. Reference it or extend the smallest compatible, deterministic, tested workflow. Keep a one-off experiment simple. Propose shared tooling when repeated use or risk justifies maintenance, without assuming new permissions, dependencies or rights.
