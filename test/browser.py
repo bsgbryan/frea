@@ -72,7 +72,12 @@ def resources() -> dict[str, tuple[str, bytes]]:
         raise ValueError('Omitted-warning profile accepted')
     bundle = subprocess.check_output(['bun', 'build', 'test/browser.js', '--target=browser',
                                       '--loader', '.wgsl:text'], cwd=ROOT, timeout=20)
+    crystal = subprocess.check_output(['bun', 'build', 'scratch/crystal.ts', '--target=browser',
+                                       '--format=iife', '--loader', '.wgsl:text'], cwd=ROOT, timeout=20)
+    page = (ROOT / 'scratch/crystal.html').read_bytes().replace(b'../build/crystal.js', b'crystal.js')
     return {
+        'crystal.html': ('text/html', page),
+        'crystal.js': ('text/javascript', crystal),
         '': ('text/html', b'<!doctype html><title>Frea test</title><script type=module src="suite.js"></script>'),
         'suite.js': ('text/javascript', bundle),
         'worker.js': ('text/javascript', (ROOT / 'test/worker.js').read_bytes()),
@@ -169,6 +174,15 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
     require(result.get('rows') == oracle, 'Ferry state or event mismatch')
     elapsed = timing(result.get('focus_ms'), 30000, 'Lens suite exceeded 30 s watchdog')
     print(f'18 tilt-shift readbacks: {elapsed:.1f} ms including setup and disposal')
+    crystal_ms = timing(result.get('crystal_ms'), 30000, 'Crystal exceeded 30 s watchdog')
+    print(f'Crystal lifecycle and readback: {crystal_ms:.1f} ms')
+    if name == 'Chrome' and '--crystal' in sys.argv:
+        image: object = session.execute_script('return window.crystal_preview.toDataURL().split(",")[1]')
+        if not isinstance(image, str):
+            raise ValueError('Missing crystal preview')
+        preview = ROOT / 'build/crystal.png'
+        preview.parent.mkdir(exist_ok=True)
+        _ = preview.write_bytes(base64.b64decode(image, validate=True))
     if name == 'Chrome' and '--preview' in sys.argv:
         data: object = session.execute_script('return window.captain_preview.toDataURL().split(",")[1]')
         if not isinstance(data, str):
@@ -180,6 +194,29 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
     if not is_list(raw) or len(raw) != 8:
         raise ValueError('Expected eight timing samples')
     samples = [timing(t, 5000, 'Invalid timing or 5 s per-sample watchdog exceeded') for t in raw]
+    session.get(url + 'crystal.html')
+    controls: object = session.execute_async_script('''
+      const done = arguments[0], el = id => document.getElementById(id)
+      let frames = 0
+      function ready() {
+        if (++frames > 240) return done(false)
+        if (!el('report').textContent.startsWith('1 × 162')) return requestAnimationFrame(ready)
+        el('ruby').dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowRight'}))
+        el('zoom').value = '80'
+        el('zoom').dispatchEvent(new Event('input'))
+        el('cut').value = '6'
+        el('cut').dispatchEvent(new Event('change'))
+        el('copies').click()
+        requestAnimationFrame(() => {
+          if (!el('report').textContent.startsWith('3 × 54 triangles · 2 mesh')) return done(false)
+          el('reset').click()
+          requestAnimationFrame(() => done(el('report').textContent.startsWith('1 × 162 triangles · 3 mesh')
+            && el('zoom').value === '94' && !el('copies').checked))
+        })
+      }
+      ready()
+    ''')
+    require(controls is True, 'Crystal controls failed')
     print(f'PASS: 16 records, 9 compute + draw checks; median {statistics.median(samples):.2f} ms,',
           f'max {max(samples):.2f} ms', flush=True)
 

@@ -6,6 +6,10 @@ Production publication outside GitHub, paid or free, still requires AssemblyScri
 
 At `4aa295a` Mira (ChatGPT) recorded Bryan Maynard’s MVP direction relayed by Ada in `AGENTS.md` and `PROVENANCE.md`. Original guidance only; no change of terms.
 
+## Red crystal study
+
+For Bryan Maynard’s approved analytic GPU crystal on a wooden table, Mira (ChatGPT) extended the existing `1d85905` Frea scratch presentation, Athenaeum shaders and local checks in `scratch/crystal.{ts,html}`, `src/Athenaeum/shaders/Crystal.wgsl`, `test/scratch/crystal.test.ts`, `test/browser.{js,py}`, `package.json`, `README.md`, `CONTINUITY.md` and `PROVENANCE.md` with original procedural art, controls and validation under the existing Frea development scope. No imported code, art, fonts, new dependency, host bridge or new licensing boundary; `build/crystal.js` and `build/crystal.png` are ignored local derivatives and release restrictions remain.
+
 ## Yggdrasil direction
 
 At `013f86c` Bryan Maynard specified a shared Legion profiling and tuning Composition. Mira (ChatGPT) extended existing `README.md`, `src/Yggdrasil/README.md` and `PROVENANCE.md` with original descriptions of the current timing code and the proposed browser role, including Bryan’s pre-launch assessment and informed choice. No code transferred, implementation changed or rights inferred.

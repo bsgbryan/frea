@@ -31,6 +31,21 @@ The install may contact the package registry. The test checks the eight corners 
 
 **Before running `bun run check` or `bun run test`, preserve anything you need in `compiled/`.** Both delete and regenerate that directory. `check` runs review, compiles AssemblyScript and checks host TypeScript. `test` recompiles and runs the Bun suite. Neither proves a shader drew the right thing. The interactive `bun run frea` also rebuilds and starts a network-facing development server using local TLS files. Don’t use it for these tests or expose it to an untrusted network.
 
+## A crystal on the table
+
+How many times do we need to cut a crystal to put three of them on a table? From a prepared Frea checkout on macOS, build the viewer and open it in a WebGPU browser:
+
+```sh
+bun run crystal
+open scratch/crystal.html
+```
+
+No server or Legion fixture needed. If WebGPU is unavailable for local files, try another WebGPU browser rather than disabling security checks. Reload after device loss.
+
+Drag the crystal or focus the canvas and use the arrow keys. Try zooming and switching on **Three crystals**. Watch the mesh build count: it should stay at **one**. Now change **Edge detail**. A compute shader cuts a new mesh once, and all three instances use it. **Reset view** restores the original cut and view.
+
+The 1152 × 720 canvas draws on demand. Sharp, Beveled and Polished use 54, 108 and 162 triangles per crystal in one shared 15,552-byte vertex buffer. Each redraw writes 32 bytes of parameters. The timer measures CPU submission, not GPU completion. The sunset, wood and ruby reflections are shader illustrations, not a simulation of light.
+
 ## A little ferry in focus
 
 Look at the badge on the captain’s hat, then at the cottages on the far bank. The same image is sharp in one place and soft in the other. With the [browser setup](#browser-checks) below, run `bun run test:browsers --preview` to render the [procedural study](scratch/captain.ts) through [Xenon’s tilt-shift pass](src/Xenon/README.md#tilt-shift). This writes or replaces `build/captain.png` locally from Chrome’s GPU readback. The illustration is a camera experiment, **not** the live 3D world. No Legion state drives the picture.
@@ -46,7 +61,9 @@ Setup for macOS (tested on 27.3 arm64, Python 3.13.3):
 1. Install the three browsers in `/Applications`. Enable Safari’s **Allow Remote Automation**, authorize SafariDriver if prompted, and leave Safari closed for its first automated launch. The runner never quits a personal browser.
 2. In Frea, run `python3 -m venv .browser-tools` and `.browser-tools/bin/python -m pip install selenium==4.55.0`. This downloads development tools. Install matching `chromedriver` and `geckodriver` executables in `.browser-tools/bin/` from their official distributions. SafariDriver comes with macOS. No drivers are fetched by the test.
 3. In a trusted sibling `legion` checkout at `31231cd`, run `make test_world`. The test reads `WORLD.md`, checks the full verification artifact against its reviewed digest and rejects the silent profile as a negative control. If bytes differ, check the revision and Rust toolchain before reviewing any new pin.
-4. Back in Frea, run `bun run test:browsers`. A temporary loopback server serves only the test page, bundle, worker and full probe. No scratch server or TLS files required.
+4. Back in Frea, run `bun run test:browsers`. A temporary loopback server serves only the test and crystal pages, their bundles, the worker and the full probe. No scratch server or TLS files required.
+
+Use `bun run test:browsers --crystal` to write or replace `build/crystal.png` from Chrome’s GPU readback. With or without the flag, each browser checks crystal pixels at 192 × 120 and 1152 × 720, mesh reuse, recovery after 48 stress draws, disposal and the viewer controls. The 30-second crystal watchdog covers setup through disposal, including readbacks, not the separate controls check.
 
 Expect 16 complete state/event records and nine compute-and-draw checks per browser. A short save must be rejected before four valid histories. The probe reconstructs each requested boundary from a checkpoint; this is **not** a continuous production session. The graphics test doubles three values with `Block.wgsl` and reads every pixel of a 9 × 9 offscreen cube using Frea’s position-gradient and single-color shaders. It checks both the face and the empty border, allowing one 8-bit rounding step. It does not render the Ferry world or exercise the full Xenon frame loop.
 

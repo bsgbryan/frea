@@ -1,3 +1,4 @@
+import { Crystal, initial_view } from '../scratch/crystal.ts'
 import TiltShift from '../src/Xenon/TiltShift.ts'
 import { captain_study } from '../scratch/captain.ts'
 import Cube from '../src/Athenaeum/meshes/Cube.ts'
@@ -177,6 +178,77 @@ async function focus_checks(device) {
   return performance.now() - start
 }
 
+async function crystal_checks(device) {
+  const start = performance.now()
+  function rejects(action, reason) {
+    try { action() } catch (error) { check(error.message === reason, 'wrong crystal diagnostic'); return }
+    throw new Error('missing crystal diagnostic')
+  }
+  rejects(() => new Crystal(device, 'rgba8unorm', 1153, 720), 'Invalid crystal surface')
+  for (const width of [192, 1152]) {
+    const height = width * 5 / 8
+    const target = device.createTexture({ size: [width, height], format: 'rgba8unorm',
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC })
+    const buffer = device.createBuffer({ size: width * height * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST })
+    const crystal = new Crystal(device, 'rgba8unorm', width, height)
+    const view = initial_view()
+    const frame = async () => {
+      crystal.draw(target, view)
+      const encoder = device.createCommandEncoder()
+      encoder.copyTextureToBuffer({ texture: target }, { buffer, bytesPerRow: width * 4 }, [width, height])
+      device.queue.submit([encoder.finish()])
+      await buffer.mapAsync(GPUMapMode.READ)
+      const pixels = new Uint8ClampedArray(buffer.getMappedRange()).slice()
+      buffer.unmap()
+      return pixels
+    }
+    try {
+      for (const bad of [{ sides: 19 }, { pitch: NaN }, { zoom: 0 }, { copies: 4 }, { yaw: Infinity }])
+        rejects(() => crystal.draw(target, { ...view, ...bad }), 'Invalid crystal view')
+      const first = await frame()
+      const middle = (height / 2 * width + width / 2) * 4
+      check(first[middle] > first[middle + 1] + 50 && first[middle + 3] === 255, 'missing ruby center')
+      if (width === 1152) {
+        const preview = document.createElement('canvas')
+        preview.width = width
+        preview.height = height
+        preview.getContext('2d').putImageData(new ImageData(first, width, height), 0, 0)
+        window.crystal_preview = preview
+      } else {
+        view.copies = 3
+        const triple = await frame()
+        for (const x of [47, 147]) {
+          const pos = (84 * width + x) * 4
+          check(triple[pos] > triple[pos + 1] + 55 && triple[pos+1] !== first[pos+1], 'missing side crystal')
+        }
+        check(crystal.generations === 1, 'instancing rebuilt mesh')
+        view.copies = 1
+        view.yaw += .4
+        const rotated = await frame()
+        check(rotated.some((v, i) => v !== first[i]) && crystal.generations === 1, 'rotation failed')
+        Object.assign(view, initial_view())
+        for (const sides of [6, 12, 18]) {
+          view.sides = sides
+          const changed = await frame()
+          check(changed.every((v, i) => v === first[i]) === (sides === 18), 'crystal cut mismatch')
+        }
+        for (let i = 0; i < 48; i++) {
+          crystal.draw(target, { ...view, pitch: i % 2 ? .12 : .8, zoom: i % 2 ? 1.45 : .55, sides: i % 2 ? 6 : 18 })
+          if (i % 8 === 7) await device.queue.onSubmittedWorkDone()
+        }
+        check((await frame()).every((v, i) => v === first[i]), 'crystal recovery')
+      }
+    } finally {
+      crystal.dispose()
+      crystal.dispose()
+      buffer.destroy()
+      target.destroy()
+    }
+    rejects(() => crystal.draw(target, view), 'Crystal disposed')
+  }
+  return performance.now() - start
+}
+
 async function graphics() {
   const adapter = await navigator.gpu?.requestAdapter()
   check(adapter, 'WebGPU adapter unavailable')
@@ -194,8 +266,9 @@ async function graphics() {
       if (i) samples.push(performance.now() - start)
     }
     const focus_ms = await focus_checks(device)
+    const crystal_ms = await crystal_checks(device)
     check(!await device.popErrorScope(), 'WebGPU validation error')
-    return { samples, focus_ms }
+    return { samples, focus_ms, crystal_ms }
   } finally {
     device.destroy()
   }

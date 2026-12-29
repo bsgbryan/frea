@@ -4,6 +4,10 @@ Does the captain know about the bridge because the camera can see it? No. The ho
 
 ## Where to resume
 
+**Local study · 2026-12-28.** Start with [A crystal on the table](README.md#a-crystal-on-the-table), built on `1d85905`. [The viewer](scratch/crystal.ts) changes presentation detail manually; [the shader](src/Athenaeum/shaders/Crystal.wgsl) generates one analytic mesh per cut, not per instance or redraw. No George tuning, simulation geometry, host bridge or Legion pin change. Next, compare extracted and directly rendered distance fields with this analytic baseline at the same visible size and edge quality. Separate generation from reuse, CPU submission from GPU completion and storage from bytes transferred.
+
+**Validation:** macOS 27.3 arm64, historical `31231cd` fixture rebuilt separately. Chrome 159.0.8154.113, Firefox 162.0.1 and Safari 27.3 passed the [browser matrix](README.md#browser-checks) (31.8, 1402.0 and 243.0 ms respectively for the whole crystal lifecycle check including readbacks, not frame times). Chrome also opened the local file.
+
 **Implemented · 2026-12-22.** Frea 0.5.0 on `vanir`: foundations `efda6d6`, browser harness and lens `dcf996b`. Check `git --no-optional-locks status -sb`, `git log -2` and the relevant diff. A local tracking reference is not a fresh remote check.
 
 - **World:** [the worker](test/worker.js) reconstructs bounded records with the Phase 29 test export. A fresh worker receives a checkpoint; this is not a production persistent session. Keep the [TypeScript ECS](src/Legion/README.md) and its credits separate from Rust Legion.

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A crystal on the table · Frea</title>
+<style>
+  * {box-sizing:border-box}
+  body {background:#160f1c; color:#fdf0df; margin:0 auto; padding:clamp(12px,3vw,40px); max-width:1220px; font:16px/1.5 system-ui}
+  h1 {font:normal clamp(25px,4vw,44px) Georgia,serif; margin:.1em 0 .45em}
+  small {letter-spacing:.25em; font-size:12px; color:#ffc78c}
+  canvas {display:block; width:100%; border-radius:12px; touch-action:none; cursor:grab; background:#2a1a27}
+  canvas:active {cursor:grabbing}
+  section {display:flex; flex-wrap:wrap; align-items:center; gap:12px 24px; margin:18px 0 8px}
+  label {display:flex; align-items:center; gap:8px}
+  select,button {font:inherit; background:#392334; border:1px solid #9d6b74; color:inherit; padding:6px 12px; border-radius:8px}
+  input {accent-color:#ff966c}
+  p,output {color:#dbc3c4; font-size:14px}
+</style>
+<small>FREA · STUDY 01</small>
+<h1>A crystal on the table</h1>
+<canvas id="ruby" width="1152" height="720" tabindex="0" aria-label="Ruby at sunset. Drag or use arrow keys to change the view."></canvas>
+<section>
+  <label>Edge detail <select id="cut"><option value="6">Sharp</option><option value="12">Beveled</option><option value="18" selected>Polished</option></select></label>
+  <label>Zoom <input type="range" id="zoom" min="55" max="145" value="94"></label>
+  <label><input type="checkbox" id="copies"> Three crystals</label>
+  <button id="reset">Reset view</button>
+</section>
+<p>Drag or use the arrow keys to turn the crystal and change your viewing angle.</p>
+<output id="report">Waiting for WebGPU. Run bun run crystal before opening this page.</output>
+<script src="../build/crystal.js"></script>
+</html>
