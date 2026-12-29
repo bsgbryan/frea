@@ -159,6 +159,7 @@ class BrowserSession(Protocol):
     def set_page_load_timeout(self, time_to_wait: float, /) -> None: ...
     def set_script_timeout(self, time_to_wait: float, /) -> None: ...
     def get(self, url: str, /) -> None: ...
+    def set_window_size(self, width: int, height: int, /) -> None: ...
     def find_element(self, by: str, value: str, /) -> WebElement: ...
     def execute_async_script(self, script: str, /) -> object: ...
     def execute_script(self, script: str, /) -> object: ...
@@ -358,6 +359,17 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
     ''')
     require(family is True, 'Gallery controls failed')
     session.get(url + 'cavern.html')
+    for width, height in [(900, 580), (1100, 760), (830, 560)]:
+        session.set_window_size(width, height)
+        fit: object = session.execute_async_script('''
+          const done = arguments[0]
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            const root = document.documentElement, r = document.querySelector('canvas').getBoundingClientRect()
+            done(root.scrollHeight <= innerHeight && root.scrollWidth <= innerWidth && r.height >= 100 &&
+              Math.abs(r.width/r.height - 1.6) < .01 && document.querySelector('p').getBoundingClientRect().bottom <= innerHeight)
+          }))
+        ''')
+        require(fit is True, 'Cavern does not fit resized viewport')
     walked: object = session.execute_async_script('''
       const done = arguments[0], el = id => document.getElementById(id)
       const until = performance.now() + 12000
@@ -368,11 +380,14 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
       }
       const report = () => el('status').textContent
       wait(() => report().includes('path -2.2'), () => {
-        el('cave').dispatchEvent(new KeyboardEvent('keydown',{key:'w'}))
+        el('forward').click()
         wait(() => report().includes('path -1.9'), () => {
           if (!report().includes('0 rebuilt')) return done(false)
           el('inspect').click()
           wait(() => el('counts').textContent.includes('visible of'), () => {
+            const old = el('counts').textContent
+            el('next').click()
+            if (old === el('counts').textContent || document.documentElement.scrollHeight > innerHeight) return done(false)
             el('detail').value = '6'
             el('detail').dispatchEvent(new Event('change'))
             wait(() => report().includes('4 rebuilt'), () => {
@@ -387,6 +402,24 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
       })
     ''')
     require(walked is True, 'Cavern controls failed')
+    flight: object = session.execute_async_script('''
+      const done = arguments[0], el = id => document.getElementById(id)
+      el('mode').selectedIndex = 1
+      el('mode').dispatchEvent(new Event('change'))
+      const keys = ['w','d','e','ArrowUp']
+      for (const key of keys) el('cave').dispatchEvent(new KeyboardEvent('keydown',{key}))
+      const until = performance.now()+5000
+      function moved() {
+        if (performance.now() > until) return done(false)
+        if (el('status').textContent.includes('path -2.2')) return requestAnimationFrame(moved)
+        for (const key of keys) el('cave').dispatchEvent(new KeyboardEvent('keyup',{key}))
+        el('home').click()
+        done(el('mode').selectedIndex === 0 && document.documentElement.scrollHeight <= innerHeight)
+      }
+      requestAnimationFrame(moved)
+    ''')
+    require(flight is True, 'Free camera or keyboard failed')
+    session.set_window_size(1200, 860)
     offline_cavern(session)
     print(f'PASS: 16 records, 9 compute + draw checks; median {statistics.median(samples):.2f} ms,',
           f'max {max(samples):.2f} ms', flush=True)

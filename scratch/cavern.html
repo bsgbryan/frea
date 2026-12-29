@@ -4,24 +4,31 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Frea · Evening below the ridge</title>
 <style>
-  * {box-sizing:border-box} body {margin:auto;max-width:1200px;padding:20px;color:#fff0de;background:#0d0b19;font:16px/1.5 system-ui}
-  small,output,a {color:#ffcd92} small {letter-spacing:.21em} h1 {font:normal clamp(26px,4vw,48px) Georgia,serif;margin:.2em 0}
-  canvas {width:100%;display:block;border-radius:12px;background:#181124;touch-action:none;cursor:grab} canvas:focus {outline:2px solid #ffc782}
-  section {display:flex;flex-wrap:wrap;gap:10px;margin:14px 0;align-items:center}
-  select,button {font:inherit;background:#33243e;border:1px solid #ad788a;color:inherit;padding:5px 11px;border-radius:8px}
-  #counts {columns:3;white-space:pre-line;font:14px/1.6 monospace} @media(max-width:640px){#counts{columns:1}}
+  * {box-sizing:border-box}
+  body {margin:auto;max-width:1280px;height:100dvh;padding:10px 14px;display:flex;flex-direction:column;align-items:center;gap:7px;color:#fff0de;background:#0d0b19;font:15px/1.35 system-ui}
+  header,section,aside {display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:center}
+  small,output {color:#ffcd92} small {letter-spacing:.18em} h1 {font:normal clamp(22px,3.8vh,36px) Georgia,serif;margin:0}
+  main {flex:1 1 0;min-height:100px;width:100%;container-type:size;display:grid;place-items:center}
+  canvas {width:min(100cqw,160cqh);height:auto;display:block;border-radius:12px;background:#181124;touch-action:none;cursor:grab}
+  :focus-visible {outline:2px solid #ffc782}
+  select,button {font:inherit;background:#33243e;border:1px solid #ad788a;color:inherit;padding:4px 8px;border-radius:8px}
+  p,output,aside {margin:0;text-align:center;font-size:14px} p {color:#d8cedd}
+  [hidden] {display:none} #counts {font-variant-numeric:tabular-nums}
+  @media(max-height:620px),(max-width:740px){body {padding:5px;gap:4px;font-size:14px} small {display:none} section {gap:4px} button,select {padding:3px 6px}}
+  @media(max-height:470px){header {display:none}}
 </style>
-<small>FREA · STUDY 03</small>
-<h1>Evening below the ridge</h1>
-<canvas id="cave" width="1152" height="720" tabindex="0" aria-label="Crystal cavern. Focus here and use WASD to walk, left or right arrows to turn."></canvas>
+<header><small>FREA · STUDY 03</small><h1>Evening below the ridge</h1></header>
+<main><canvas id="cave" width="1152" height="720" tabindex="0" aria-label="Crystal cavern. WASD to move, arrows to look, Q and E for flight height."></canvas></main>
 <section>
+  <select id="mode" aria-label="Movement"><option>Explore</option><option>Free camera</option></select>
+  <select id="speed" aria-label="Speed"><option value=".65">Slow</option><option value="2.5" selected>Normal</option><option value="5">Fast</option></select>
   <button id="back">Back</button><button id="forward">Walk</button><button id="left">Turn left</button><button id="right">Turn right</button>
   <label>Facets <select id="detail"><option value="6">Sharp</option><option value="12">Beveled</option><option selected value="18">Polished</option></select></label>
   <button id="home">Entrance</button><button id="inspect">Inspect this view</button>
 </section>
 <output id="status">Cavern script hasn’t started. Run bun run cavern and open build/cavern.html. JavaScript must be enabled.</output>
-<p>Focus the picture and use WASD to walk. Drag or use ← → to look around. The path stays between the crystal beds. Inspection takes one snapshot; moving clears it.</p>
-<div id="counts"></div>
+<p>Click the scene · WASD move · drag or arrows look · Free camera: Q/E down/up through stones · Entrance resets</p>
+<aside id="results" hidden><button id="prev" aria-label="Previous stone">‹</button><span id="counts"></span><button id="next" aria-label="Next stone">›</button></aside>
 <script>
   const startup = document.getElementById('status')
   startup.textContent = 'Loading cavern script…'

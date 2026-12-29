@@ -2,16 +2,42 @@
 import { Cuts, crystal_layout, crystal_source, family_view } from './gallery'
 import cavern from '@/Athenaeum/shaders/Cavern.wgsl'
 
-export const entrance = () => ({ x: 0, z: -2.2, yaw: 0, sides: 18 })
+export const entrance = () => ({ x: 0, z: -2.2, yaw: 0, sides: 18, pitch: -Math.atan(.1), height: 1.32, flying: false })
 export type Camera = ReturnType<typeof entrance>
 export const population = 60
 const clamp = (x: number, low: number, high: number) => Math.max(low, Math.min(x,high))
 
-export function walk(camera: Camera, forward: number, right: number, turn: number) {
-  const yaw = (camera.yaw + turn) % (2 * Math.PI)
-  camera.x = clamp(camera.x + Math.sin(yaw)*forward + Math.cos(yaw)*right, -.86,.86)
-  camera.z = clamp(camera.z + Math.cos(yaw)*forward - Math.sin(yaw)*right, -3,16)
+const beds = arrangement()
+
+// Conservative radial bounds for the four cuts, including leaning tips.
+// Leave room for the near plane. Neither cut detail nor visibility is an input.
+export function clear_ground(x: number, z: number) {
+  if (Math.abs(x) > 2.55 || z < -4.4 || z > 18.4) return false
+  for (let i = 0; i < beds.length; i += 8) {
+    const dx = x-beds[i], dz = z-beds[i+2], radius = .7*beds[i+3]+.18
+    if (dx*dx+dz*dz < radius*radius) return false
+  }
+  return true
+}
+
+export function walk(camera: Camera, forward: number, right: number, turn: number, tilt = 0, lift = 0) {
+  const distance = Math.hypot(forward,right,lift)
+  if (!Number.isFinite(distance) || !Number.isFinite(turn) || !Number.isFinite(tilt) || distance > .5)
+    throw new Error('Invalid camera step')
+  const yaw = (camera.yaw+turn) % (2*Math.PI)
   camera.yaw = yaw
+  camera.pitch = clamp(camera.pitch+tilt,-1.4,1.4)
+  if (!distance) return
+  if (camera.flying) camera.height = clamp(camera.height+lift,.2,3.6)
+  const steps = Math.ceil(distance/.05)
+  const dx = (Math.sin(yaw)*forward + Math.cos(yaw)*right)/steps
+  const dz = (Math.cos(yaw)*forward - Math.sin(yaw)*right)/steps
+  for (let i = 0; i < steps; i++) {
+    const x = clamp(camera.x+dx,-2.55,2.55)
+    const z = clamp(camera.z+dz,-4.4,18.4)
+    if (camera.flying || clear_ground(x,camera.z)) camera.x = x
+    if (camera.flying || clear_ground(camera.x,z)) camera.z = z
+  }
 }
 
 // Five stones per bed, two banks, six stations. IDs stay fixed when culled.
@@ -37,8 +63,8 @@ export class Cavern {
   private readonly camera: GPUBuffer
   private readonly instances: GPUBuffer
   private readonly depth: GPUTexture
-  private readonly values = new Float32Array(4)
-  private readonly origins = arrangement()
+  private readonly values = new Float32Array(8)
+  private readonly origins = beds
 
   private readonly packed = new Float32Array(population * 8)
   private readonly counts = new Uint32Array(4)
@@ -47,7 +73,7 @@ export class Cavern {
   constructor(private device: GPUDevice, private format: GPUTextureFormat) {
     const module = device.createShaderModule({ code: crystal_source + '\n' + cavern })
     this.cuts = new Cuts(device,module)
-    this.camera = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
+    this.camera = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
     this.instances = device.createBuffer({ size: this.packed.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST })
     this.depth = device.createTexture({ size: [1152,720], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT })
     const pipeline = (entryPoint: string, fragment: string, buffers: GPUVertexBufferLayout[]) =>
@@ -68,13 +94,16 @@ export class Cavern {
   draw(target: GPUTexture, camera: Camera, inspect = false, cull = true) {
     if (this.disposed) throw new Error('Cavern disposed')
     const { x,z,yaw,sides } = camera
-    if (![x,z,yaw].every(Number.isFinite) || Math.abs(x) > .86 || z < -3 || z > 16 || Math.abs(yaw) > 2*Math.PI || ![6,12,18].includes(sides))
+    const { pitch, height } = camera
+    if (![x,z,yaw,pitch,height].every(Number.isFinite) || Math.abs(x) > 2.55 || z < -4.4 || z > 18.4 ||
+        Math.abs(pitch) > 1.4 || height < .2 || height > 3.6 || Math.abs(yaw) > 2*Math.PI || ![6,12,18].includes(sides))
       throw new Error('Invalid cavern view')
     if (target.width !== 1152 || target.height !== 720 || target.format !== this.format) throw new Error('Invalid cavern target')
     const sin = Math.sin(yaw), cos = Math.cos(yaw)
     const encoder = this.device.createCommandEncoder()
     const cuts = this.cuts.prepare(encoder,{ ...family_view(), sides })
-    this.values.set([x,z,yaw,Number(inspect)])
+    const c = Math.cos(pitch), s = Math.sin(pitch)
+    this.values.set([x,z,yaw,Number(inspect),height,c,s])
     this.device.queue.writeBuffer(this.camera,0,this.values)
     let submitted = 0
     this.counts.fill(0)
@@ -83,9 +112,9 @@ export class Cavern {
         const dx = this.origins[i]-x, dz = this.origins[i+2]-z
         const lateral = dx*cos-dz*sin, forward = dx*sin+dz*cos
         // Enclose each whole cut (including its leaning tip) in a sphere.
-        // The camera tilts down by atan(.1); test only the two side planes.
+        // Rotate the sphere center into camera space before testing side planes.
         const radius = this.origins[i+3]*1.5
-        const depth = (forward-.1*(this.origins[i+3]-1.355))/Math.sqrt(1.01)
+        const depth = forward*c+s*(this.origins[i+3]-.035-height)
         if (cull && .875*Math.abs(lateral)-depth > radius*Math.hypot(1,.875)) continue
         for (let k = 0; k < 8; k++) this.packed[submitted*8+k] = this.origins[i+k]
         this.counts[family]++
@@ -111,7 +140,7 @@ export class Cavern {
     pass.end()
     this.device.queue.submit([encoder.finish()])
 
-    return { submitted, rebuilt: cuts.rebuilt, uploaded: 16 + cuts.uploaded + submitted*32 }
+    return { submitted, rebuilt: cuts.rebuilt, uploaded: 32 + cuts.uploaded + submitted*32 }
   }
 
   dispose() {
@@ -185,18 +214,47 @@ async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement) {
     const format = navigator.gpu.getPreferredCanvasFormat()
     context.configure({ device,format })
     scene = new Cavern(device,format)
-    let inspecting = false
+    const mode = document.querySelector('#mode'), speed = document.querySelector('#speed')
+    const results = document.querySelector('#results')
+    if (!(mode instanceof HTMLSelectElement && speed instanceof HTMLSelectElement && results instanceof HTMLElement)) throw new Error('Missing camera controls')
+    const held = new Set<string>()
+    const axis = (a: string,b: string) => Number(held.has(a))-Number(held.has(b))
+    let last = 0, inspecting = false, busy = false, dirty = false
+    let page = 0, summary = ''
+    const lines: string[] = []
+    const show = (delta: number) => {
+      page = clamp(page+delta,0,Math.max(0,lines.length-1))
+      counts.textContent = `${summary} · ${lines[page] ?? 'No visible stones'}`
+      results.hidden = false
+    }
+    document.querySelector('#prev')?.addEventListener('click', () => show(-1),options)
+    document.querySelector('#next')?.addEventListener('click', () => show(1),options)
     const request = () => {
       revision++
       counts.textContent = ''
+      results.hidden = true
+      if (busy) { dirty = true; return }
       if (frame || lifetime.signal.aborted) return
       inspect.disabled = true
-      frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(now => {
         frame = 0
         inspect.disabled = inspecting
         if (!scene) return
         try {
+          if (held.size) {
+            const dt = clamp((now-last)/1000,0,.06)
+            last = now
+            const f = axis('w','s'), r = axis('d','a'), u = camera.flying ? axis('e','q') : 0
+            const scale = Number(speed.value)*dt/Math.max(1,Math.hypot(f,r,u))
+            walk(camera,f*scale,r*scale,axis('arrowright','arrowleft')*dt*1.8,axis('arrowup','arrowdown')*dt*1.5,u*scale)
+          }
           const result = scene.draw(context.getCurrentTexture(),camera)
+          busy = true
+          void device.queue.onSubmittedWorkDone().then(() => {
+            busy = false
+            if (held.size || dirty) request()
+            dirty = false
+          },fail)
           status.textContent = `Analytic · 4 shared cuts · ${result.rebuilt} rebuilt · ${result.submitted} of 60 submitted · ${(population-result.submitted)*camera.sides*9} triangles skipped · ${result.uploaded} B uploaded · path ${camera.z.toFixed(1)}`
         } catch { fail() }
       })
@@ -206,14 +264,31 @@ async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement) {
       ['w',[.32,0,0]],['s',[-.32,0,0]],['a',[0,-.22,0]],['d',[0,.22,0]],['arrowleft',[0,0,-.10]],['arrowright',[0,0,.10]],
     ])
     canvas.addEventListener('keydown', event => {
-      const delta = directions.get(event.key.toLowerCase())
-      if (!delta) return
+      const key = event.key.toLowerCase()
+      if (event.metaKey || event.ctrlKey || event.altKey || (!directions.has(key) && !['arrowup','arrowdown','e','q'].includes(key))) return
       event.preventDefault()
-      move(...delta)
+      if (!held.size) last = performance.now()
+      held.add(key)
+      request()
+    },options)
+    canvas.addEventListener('keyup', event => held.delete(event.key.toLowerCase()),options)
+    canvas.addEventListener('blur', () => held.clear(),options)
+    window.addEventListener('blur', () => held.clear(),options)
+    mode.addEventListener('change', () => {
+      camera.flying = mode.selectedIndex === 1
+      if (!camera.flying) {
+        camera.height = 1.32
+        if (!clear_ground(camera.x,camera.z)) camera.x = 0
+      }
+      request()
+      canvas.focus()
     },options)
     canvas.addEventListener('pointerdown', event => { canvas.focus(); canvas.setPointerCapture(event.pointerId) },options)
     canvas.addEventListener('pointermove', event => {
-      if (canvas.hasPointerCapture(event.pointerId)) move(0,0,event.movementX*.005)
+      if (canvas.hasPointerCapture(event.pointerId)) {
+        walk(camera,0,0,event.movementX*.005,-event.movementY*.005)
+        request()
+      }
     },options)
     for (const [id,key] of [['forward','w'],['back','s'],['left','arrowleft'],['right','arrowright']])
       document.getElementById(id)?.addEventListener('click', () => {
@@ -228,16 +303,24 @@ async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement) {
       try {
         const { coverage,submitted } = await snapshot(device,scene,camera)
         if (at !== revision || lifetime.signal.aborted) return
-        const lines = []
+        lines.length = page = 0
         for (let id = 1; id <= population; id++)
           if (coverage[id]) lines.push(`Ruby ${id} · cut ${(id-1)%4+1} · ${coverage[id]} px`)
-        counts.textContent = `${lines.length} visible of ${submitted} submitted\n` + lines.join('\n')
+        summary = `${lines.length} visible of ${submitted} submitted`
+        show(0)
       } catch { fail() } finally {
         inspecting = false
         inspect.disabled = frame !== 0
       }
     },options)
-    const reset = () => { camera = entrance(); detail.value = '18'; request() }
+    const reset = () => {
+      held.clear()
+      camera = entrance()
+      mode.selectedIndex = 0
+      speed.value = '2.5'
+      detail.value = '18'
+      request()
+    }
     document.getElementById('home')?.addEventListener('click',reset,options)
     reset()
   } catch { fail() }

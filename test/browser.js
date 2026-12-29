@@ -1,5 +1,5 @@
 import { Crystal, initial_view, deformation, grid } from '../scratch/crystal.ts'
-import { Cavern, entrance, snapshot, walk } from '../scratch/cavern.ts'
+import { Cavern, clear_ground, entrance, snapshot, walk } from '../scratch/cavern.ts'
 import { Gallery, family_view } from '../scratch/gallery.ts'
 import TiltShift from '../src/Xenon/TiltShift.ts'
 import { captain_study } from '../scratch/captain.ts'
@@ -517,12 +517,25 @@ async function cavern_checks(device) {
     throw new Error('missing cave diagnostic')
   }
   try {
-    for (const bad of [{z:17},{x:1},{yaw:Infinity},{sides:0}]) reject({...camera,...bad},'Invalid cavern view')
-    for (let i=0; i<200; i++) walk(camera,.32,-.22,0)
-    check(camera.x === -.86 && camera.z === 16, 'walk escaped path')
+    for (const bad of [{z:19},{x:3},{yaw:Infinity},{sides:0},{pitch:1.5},{height:0}]) reject({...camera,...bad},'Invalid cavern view')
+    const outside = entrance()
+    for (let i=0; i<200; i++) walk(outside,0,.28,0)
+    check(outside.x === 2.55, 'old side boundary retained')
+    const coarse = {...outside,sides:6}, free = {...outside,flying:true}
+    for (let i=0; i<200; i++) {
+      walk(outside,.15,0,0)
+      walk(coarse,.15,0,0)
+      walk(free,.15,0,0,.03,.04)
+      check(clear_ground(outside.x,outside.z) && outside.z === coarse.z, 'geometry affected movement')
+    }
+    check(outside.z < 1 && free.z === 18.4 && free.pitch === 1.4 && free.height === 3.6, 'flight or bed boundary failed')
+    check(!clear_ground(2.29,.92), 'stone center walkable')
+    let error = ''
+    try { walk(camera,1,0,0) } catch (e) { error = e.message }
+    check(error === 'Invalid camera step', 'unbounded camera step')
     Object.assign(camera,entrance())
     const first = await snapshot(device,scene,camera)
-    check(first.rebuilt === 4 && first.uploaded === 128+32*first.submitted, 'wrong cavern upload')
+    check(first.rebuilt === 4 && first.uploaded === 144+32*first.submitted, 'wrong cavern upload')
     const visible = first.coverage.slice(1).filter(n => n > 0).length
     check(visible > 12 && visible <= first.submitted && first.coverage[0] > 100000, 'missing crystal beds')
     const canvas = document.createElement('canvas')
@@ -544,6 +557,11 @@ async function cavern_checks(device) {
       skipped += 60 - actual.submitted
     }
     check(skipped > 60, 'no work skipped')
+    for (const pitch of [-1.32,.72]) {
+      const pose = {...camera, x:1.6, z:3.1, height:2.6, pitch, flying:true}
+      const a = await snapshot(device,scene,pose), b = await snapshot(device,scene,pose,false)
+      check(a.pixels.every((v,i) => v === b.pixels[i]), 'tilt lost stones')
+    }
     const sharp = await snapshot(device,scene,{...camera,sides:6})
     check(sharp.rebuilt === 4 && sharp.pixels.some((v,i) => v !== first.pixels[i]), 'unchanged cave detail')
     for (let i=0; i<24; i++) {

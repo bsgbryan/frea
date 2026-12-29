@@ -4,6 +4,8 @@ Does the captain know about the bridge because the camera can see it? No. The ho
 
 ## Where to resume
 
+**Off the Path:** use the standalone cavern below. Explore and Free camera replace the original central strip. [Current controls](README.md#evening-below-the-ridge) and [movement limits](CRYSTALS.md#off-the-path) supersede the historical camera notes. Keep future demos in one viewport.
+
 **Evening below the ridge · 2026-12-29.** `bun run cavern` and `open build/cavern.html` (standalone; the `scratch/` template depends on a sibling script). [Evidence and limits](CRYSTALS.md#evening-below-the-ridge) cover the shared cuts from `06a8750`, movement, ID inspection, culling control and three-browser validation. No automatic tuning or host bridge. Next consider resident transforms versus repacking for the same path. Use `FREA_LEGION_FIXTURE` with an independently built, trusted `31231cd` tree when the sibling fixture has moved on.
 
 **Family study:** [Sixteen stones](CRYSTALS.md#a-family-of-crystals) extend `d809d6e`. Distinguish one shared profile edit from edits to individual instances. Do not infer field support for asymmetric cuts.

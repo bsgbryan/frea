@@ -1,11 +1,11 @@
 // Frea · Evening below the ridge. Original procedural study by Mira (ChatGPT).
-struct Camera { x: f32, z: f32, yaw: f32, inspect: f32 }
+struct Camera { x: f32, z: f32, yaw: f32, inspect: f32, height: f32, c: f32, s: f32, pad: f32 }
 @group(0) @binding(3) var<uniform> camera: Camera;
-fn eye_position() -> vec3f { return vec3f(camera.x,1.32,camera.z); }
+fn eye_position() -> vec3f { return vec3f(camera.x,camera.height,camera.z); }
 fn depth_at(z: f32) -> f32 { return clamp(1.-.08/max(z,.08),0.,.99999); }
 fn overlook(p: vec3f) -> vec3f {
   let q = turn(p-eye_position(),camera.yaw);
-  return vec3f(q.x,.995037*q.y+.099504*q.z,.995037*q.z-.099504*q.y);
+  return vec3f(q.x,camera.c*q.y-camera.s*q.z,camera.c*q.z+camera.s*q.y);
 }
 struct Gem {
   @builtin(position) clip: vec4f,
@@ -42,9 +42,9 @@ fn void_space(p: vec3f) -> f32 {
 struct RockPixel { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
 @fragment fn grotto(@builtin(position) at: vec4f) -> RockPixel {
   let uv = vec2f(at.x-576.,360.-at.y)/504.;
-  let dir = normalize(turn(vec3f(uv.x,.995037*uv.y-.099504,.995037+.099504*uv.y),-camera.yaw));
+  let dir = normalize(turn(vec3f(uv.x,camera.c*uv.y+camera.s,camera.c-camera.s*uv.y),-camera.yaw));
   let eye = eye_position();
-  let floor_t = select(32.,-1.32/min(dir.y,-.0001),dir.y<0.);
+  let floor_t = select(32.,-eye.y/min(dir.y,-.0001),dir.y<0.);
   var t = 0.;
   for (var i=0u; i<48u; i++) {
     let step = void_space(eye+dir*t);
