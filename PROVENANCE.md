@@ -12,6 +12,8 @@ For Bryan Maynard’s approved analytic GPU crystal on a wooden table, Mira (Cha
 
 At Bryan Maynard’s request, Mira (ChatGPT) extended the `88142b6` study with original field extraction, direct tracing and comparison checks in `scratch/crystal.html`, `scratch/crystal.ts`, `src/Athenaeum/shaders/Crystal.wgsl`, `test/browser.js`, `test/browser.py`, `test/scratch/crystal.test.ts`, `README.md`, `CONTINUITY.md` and `PROVENANCE.md`. Same Frea scope and release restrictions; `build/comparison.png` is an ignored local derivative; no external material or new license boundary.
 
+For Bryan Maynard’s approved Handful of Rubies experiment, Mira (ChatGPT) extended `9339631`’s existing study and guidance in `scratch/crystal.html`, `scratch/crystal.ts`, `src/Athenaeum/shaders/Crystal.wgsl`, `test/browser.js`, `test/browser.py`, `test/scratch/crystal.test.ts`, `src/Yggdrasil/README.md`, `README.md`, `CONTINUITY.md` and `PROVENANCE.md`. Original Frea presentation work and checks under existing terms; `build/handful.png` is an ignored local derivative, with no external assets, new rights or release change.
+
 ## Yggdrasil direction
 
 At `013f86c` Bryan Maynard specified a shared Legion profiling and tuning Composition. Mira (ChatGPT) extended existing `README.md`, `src/Yggdrasil/README.md` and `PROVENANCE.md` with original descriptions of the current timing code and the proposed browser role, including Bryan’s pre-launch assessment and informed choice. No code transferred, implementation changed or rights inferred.

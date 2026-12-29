@@ -159,11 +159,12 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
     session.set_page_load_timeout(20)
     session.set_script_timeout(60)
     session.get(url)
-    measure = '--compare' in sys.argv
+    handful = '--handful' in sys.argv
+    measure = handful or '--compare' in sys.argv
     result: object = session.execute_async_script('''
       const done = arguments[0]
       window.run_checks(MEASURE).then(done, e => done({failure: e.message}))
-    '''.replace('MEASURE', 'true' if measure else 'false'))
+    '''.replace('MEASURE', "'handful'" if handful else 'true' if measure else 'false'))
     if not is_record(result):
         raise ValueError('Malformed browser result')
     if 'failure' in result:
@@ -181,21 +182,26 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
         gpu = result.get('gpu_us')
         if gpu is None:
             print('GPU pass timestamps unavailable')
-        elif not is_list(gpu) or len(gpu) != 5:
-            raise ValueError('Invalid GPU pass results')
+        elif not is_list(gpu) or len(gpu) != (7 if handful else 1):
+            raise ValueError('Invalid GPU workload count')
         else:
-            for label, row in zip(('cut', 'extract', 'analytic', 'extracted', 'direct'), gpu):
-                if not is_list(row) or len(row) != 8:
-                    raise ValueError('Invalid GPU sample count')
-                us = [timing(value, 5000000, 'Invalid GPU timestamp interval') for value in row]
-                print(f'{label} GPU us: median {statistics.median(us):.2f}, range {min(us):.2f} to {max(us):.2f}')
-    if name == 'Chrome' and ('--crystal' in sys.argv or '--compare' in sys.argv):
-        compare = '--compare' in sys.argv
-        image: object = session.execute_script('return window.comparison_preview.toDataURL().split(",")[1]' if compare else
-                                               'return window.crystal_preview.toDataURL().split(",")[1]')
+            cases = ['1x12', '10x12', '100x12', '1000x12', '10x48', '10x96', '10x12 repeat'] if handful else ['single']
+            for case, passes in zip(cases, gpu):
+                if not is_list(passes) or len(passes) != 5:
+                    raise ValueError('Invalid GPU pass results')
+                summary: list[str] = []
+                for label, row in zip(('cut', 'extract', 'analytic', 'extracted', 'direct'), passes):
+                    if not is_list(row) or len(row) != 8:
+                        raise ValueError('Invalid GPU sample count')
+                    us = [timing(value, 5000000, 'Invalid GPU timestamp interval') for value in row]
+                    summary.append(f'{label} {statistics.median(us):.2f} [{min(us):.2f},{max(us):.2f}]')
+                print(case, 'GPU us median [min,max]:', ', '.join(summary))
+    if name == 'Chrome' and ('--crystal' in sys.argv or measure):
+        study = 'handful' if handful else 'comparison' if measure else 'crystal'
+        image: object = session.execute_script(f'return window.{study}_preview.toDataURL().split(",")[1]')
         if not isinstance(image, str):
             raise ValueError('Missing crystal preview')
-        preview = ROOT / ('build/comparison.png' if compare else 'build/crystal.png')
+        preview = ROOT / 'build' / f'{study}.png'
         preview.parent.mkdir(exist_ok=True)
         _ = preview.write_bytes(base64.b64decode(image, validate=True))
     if name == 'Chrome' and '--preview' in sys.argv:
@@ -227,9 +233,31 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
           el('compare').click()
           requestAnimationFrame(() => {
             if (!el('report').textContent.includes('extractions: 1') || el('labels').hidden || !el('copies').disabled) return done(false)
-            el('reset').click()
-            requestAnimationFrame(() => done(el('report').textContent.startsWith('1 × 162 triangles · 3 mesh')
-              && el('zoom').value === '94' && !el('copies').checked && !el('copies').disabled && el('labels').hidden))
+            el('handful').click()
+            el('population').value = '1000'
+            el('population').dispatchEvent(new Event('change'))
+            requestAnimationFrame(() => {
+              if (!el('report').textContent.startsWith('1000 per method') || el('size').value !== '14') return done(false)
+              el('rate').value = '6'
+              el('rate').dispatchEvent(new Event('change'))
+              el('play').click()
+              function finish() {
+                if (++frames > 600) return done(false)
+                if (el('progress').textContent !== '24 / 24') return requestAnimationFrame(finish)
+                if (!el('report').textContent.includes('extractions: 5')) return done(false)
+                el('reset').click()
+                // Reset waits behind the final queue fence, not a fixed number of browser frames.
+                const deadline = performance.now() + 5000
+                function restored() {
+                  if (performance.now() > deadline) return done(false)
+                  if (!el('report').textContent.startsWith('1 × 162 triangles · 7 mesh')) return requestAnimationFrame(restored)
+                  done(el('zoom').value === '94' && !el('copies').checked && !el('copies').disabled && el('labels').hidden
+                    && !el('handful').checked && el('changes').hidden && !el('zoom').disabled && !el('compare').disabled)
+                }
+                restored()
+              }
+              finish()
+            })
           })
         })
       }

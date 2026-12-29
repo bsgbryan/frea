@@ -44,7 +44,7 @@ No server or Legion fixture needed. If WebGPU is unavailable for local files, tr
 
 Drag the crystal or focus the canvas and use the arrow keys. Try zooming and switching on **Three instances**. Watch the mesh build count: it should stay at **one**. Now change **Edge detail**. A compute shader cuts a new mesh once, and all three instances use it. **Reset view** restores the original cut and view.
 
-The 1152 × 720 canvas draws on demand. Sharp, Beveled and Polished use 54, 108 and 162 triangles per crystal in one shared 15,552-byte vertex buffer. Each redraw writes 32 bytes of parameters. The timer measures CPU submission, not GPU completion. The sunset, wood and ruby reflections are shader illustrations, not a simulation of light.
+The 1152 × 720 canvas draws on demand. Sharp, Beveled and Polished use 54, 108 and 162 triangles per crystal in one shared 15,552-byte vertex buffer. Each redraw writes 48 bytes of parameters, up from 32 before the grid and shoulder controls. The timer measures CPU submission, not GPU completion. The sunset, wood and ruby reflections are shader illustrations, not a simulation of light.
 
 ### Three ways to draw the same stone
 
@@ -54,7 +54,7 @@ Turn on **Compare methods**. Watch the thin highlights along the shoulders as yo
 - **Middle · extracted.** The shape tells us which heights and directions to sample. Bisect each radial interval 20 times to find the surface where the field crosses zero. This depends on a single convex cross-section per ring; it is not a general extractor for caves or overhangs.
 - **Right · direct.** Trace the same field from the camera through the right third of the canvas, up to 96 steps per pixel. Its supporting planes give a safe distance bound outside, not exact Euclidean distance near corners. Grazing rays can exhaust the budget; a miss leaves the background visible. The screen triangle carries the shader, not the shape.
 
-The two meshes each reserve 15,552 bytes and rebuild independently on cut changes. The second buffer is allocated on first comparison and kept until disposal. Direct tracing uses no crystal vertex storage but repeats its search on every redraw. All three share one 32-byte upload. Neither triangles nor ray hits feed simulation.
+The two meshes each reserve 15,552 bytes and rebuild independently on cut changes. The second buffer is allocated on first comparison and kept until disposal. Direct tracing uses no crystal vertex storage but repeats its search on every redraw. All three share one 48-byte upload. Neither triangles nor ray hits feed simulation.
 
 With the [browser setup](#browser-checks), `bun run test:browsers --compare` writes `build/comparison.png` instead of the single-stone preview. It also requests optional GPU timestamps **only in the test**. Each path gets one warmup and eight measured passes in rotating order. Draws use one polished crystal per 384 × 720 region of a 1152 × 720 attachment, including clear/store but no room shading. Generation dispatches are measured separately. No pipeline construction, JavaScript or readback time is added to the pass intervals.
 
@@ -67,6 +67,26 @@ One Apple M1 Max run, macOS 27.3 arm64, median GPU pass interval in microseconds
 | Safari 27.3 | 47.29 | 60.40 | 589.69 | 598.81 | 680.83 |
 
 Don't rank these methods from this run. Even the two equal-sized meshes drawn through the same pipeline show different medians. Draw ranges overlap in every browser, and Chrome reported some zero-length compute intervals. Zero is not free. Compare repeated runs and vary projected area before choosing a method. The test prints ranges and reports missing timestamp support explicitly.
+
+### A Handful of Rubies
+
+How many times do you need to cut a thousand identical stones when their shoulders change together? Open the [crystal viewer](#a-crystal-on-the-table), turn on **A Handful of Rubies** and try this:
+
+1. Set **Height** to 12 px. Change **Per method** from 1 to 10, 100 and 1,000. Watch the build counters stay still. The columns use analytic geometry, an extracted mesh and direct tracing, respectively. Each gets the full population.
+2. Stay at ten stones. Try 12, 48 and 96 px. Height means the projected length of the upright axis before tilt, a proxy for distance in an orthographic view. It is not an exact count of shaded pixels. The slider caps at 560, 112, 42 or 14 px depending on population, so the tilted stones fit without overlap. A smaller limit reduces the size, never the count.
+3. Try **Run 24 frames** with each shape-change rate. Every run rotates the stones 60 degrees and returns the shoulder to its initial radius. From a settled cut, each mesh builds **0, 4 or 24** more times for never, every sixth frame or every frame. The directly traced stones still need a fresh search each redraw. Stop or reset to interrupt. The run waits for GPU completion between submissions; it is not a frame-rate benchmark.
+
+Cells come from instance indices, not uploaded transforms. Both mesh paths still reserve just 31,104 vertex bytes **combined**. The direct path bounds each search with two screen triangles per instance; they describe the search rectangle, not the ruby. A single 48-byte parameter update drives all three methods. These savings depend on repeated geometry, a regular layout and synchronized deformation. They don't predict the cost of a thousand independently changing shapes.
+
+With [browser prerequisites](#browser-checks), `bun run test:browsers --handful` saves Chrome’s `build/handful.png` and requests GPU timestamps. The harness holds height at 12 px for the population sweep, varies height at ten stones, then repeats ten at 12 px. It measures static draws and generation separately, not elapsed animation time. Same Apple M1 Max, macOS 27.3 arm64, one warmup and eight samples per path per workload as above. Backend unverified. Median draw pass **µs**, ordered analytic / extracted / direct:
+
+| Browser | 10 × 12 px | 1,000 × 12 px | 10 × 96 px | Repeat 10 × 12 px |
+|---|---:|---:|---:|---:|
+| Chrome 159.0.8154.113 | 98 / 66 / 131 | 918 / 852 / 1,114 | 655 / 557 / 819 | 66 / 66 / 98 |
+| Firefox 162.0.1 | 1,554 / 1,247 / 1,802 | 3,136 / 2,891 / 3,669 | 2,110 / 1,782 / 2,613 | 1,604 / 1,343 / 1,822 |
+| Safari 27.3 | 42 / 38 / 68 | 537 / 482 / 645 | 86 / 51 / 128 | 37 / 32 / 53 |
+
+The repeat isn't identical. Even the two mesh controls differ. Inspect the printed ranges before comparing methods; these data do not establish a switching threshold. The regular suite checks every cell center including empty cells, compares tilted red silhouettes at 480 px (less than 1% mask disagreement), tests shoulder changes, invalid inputs, reset and rebuild counts. That is not proof of visual equivalence at every size or evidence of a working [George](src/Yggdrasil/README.md).
 
 ## A little ferry in focus
 

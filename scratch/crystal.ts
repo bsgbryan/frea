@@ -1,8 +1,27 @@
 // Frea scratch study · original analytic crystal by Mira (ChatGPT) for Bryan Maynard.
 import shader from '@/Athenaeum/shaders/Crystal.wgsl'
 
-export type CrystalView = { yaw: number, pitch: number, zoom: number, copies: number, sides: number, compare: boolean }
-export const initial_view = (): CrystalView => ({ yaw: .33, pitch: .32, zoom: .94, copies: 1, sides: 18, compare: false })
+export type CrystalView = { yaw: number, pitch: number, zoom: number, copies: number, sides: number, compare: boolean, population: number, pixels: number, shoulder: number }
+export const initial_view = (): CrystalView => ({ yaw: .33, pitch: .32, zoom: .94, copies: 1, sides: 18, compare: false, population: 0, pixels: 40, shoulder: 0 })
+
+// Each projected box fits in one cell even at the steepest allowed tilt.
+export function grid(population: number) {
+  switch (population) {
+    case 1: return { columns: 1, rows: 1, limit: 560 }
+    case 10: return { columns: 2, rows: 5, limit: 112 }
+    case 100: return { columns: 8, rows: 13, limit: 42 }
+    case 1000: return { columns: 25, rows: 40, limit: 14 }
+    default: throw new Error('Invalid ruby population')
+  }
+}
+
+export function deformation(frame: number, interval: number) {
+  if (![0, 1, 6].includes(interval) || !Number.isInteger(frame) || frame < 0 || frame > 24)
+    throw new Error('Invalid ruby sequence')
+  if (!interval) return 0
+  const phase = Math.floor(frame / interval) * interval % 24
+  return .034 * Math.sin(phase * Math.PI / 12)
+}
 
 // Four strips of quads and one fan. Camera changes never invalidate the cut.
 export class Crystal {
@@ -15,7 +34,7 @@ export class Crystal {
   private readonly cutting: GPUBindGroup
   private readonly lighting: GPUBindGroup
   private readonly facets: GPUBindGroup
-  private readonly values = new Float32Array(8)
+  private readonly values = new Float32Array(12)
   private readonly integers = new Uint32Array(this.values.buffer)
   private readonly extractor: GPUComputePipeline
   private readonly tracer: GPURenderPipeline
@@ -25,6 +44,8 @@ export class Crystal {
   private extracted_sides = 0
   extractions = 0
   private previous = 0
+  private shoulder = 0
+  private extracted_shoulder = 0
   private disposed = false
   generations = 0
 
@@ -42,12 +63,12 @@ export class Crystal {
         fragment: { module, entryPoint: fragment, targets: [{ format }] },
         depthStencil: { format: 'depth24plus', depthCompare: fragment === 'trace' ? 'always' : 'less', depthWriteEnabled: true } })
     this.room = render('backdrop', 'evening', [])
-    this.tracer = render('backdrop', 'trace', [])
+    this.tracer = render('bounds', 'trace', [])
     this.stone = render('crystal', 'ruby', [{ arrayStride: 32, attributes: [
       { shaderLocation: 0, offset: 0, format: 'float32x4' },
       { shaderLocation: 1, offset: 16, format: 'float32x4' },
     ] }])
-    this.uniforms = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
+    this.uniforms = device.createBuffer({ size: this.values.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
     this.mesh = device.createBuffer({ size: 18 * 27 * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX })
     this.depth = device.createTexture({ size: [width, height], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT })
     const bind = (pipeline: GPUComputePipeline | GPURenderPipeline, buffers: GPUBuffer[]) =>
@@ -66,22 +87,33 @@ export class Crystal {
         !Number.isFinite(pitch) || pitch < .12 || pitch > .8 || !Number.isFinite(zoom) || zoom < .55 || zoom > 1.45)
       throw new Error('Invalid crystal view')
     if (target.width !== this.values[6] || target.height !== this.values[7]) throw new Error('Wrong crystal target')
+    const { population, pixels, shoulder } = view
+    const layout = population === 0 ? undefined : grid(population)
+    if (!Number.isFinite(shoulder) || Math.abs(shoulder) > .034 ||
+        (layout && (!view.compare || target.width !== 1152 || target.height !== 720 ||
+          !Number.isInteger(pixels) || pixels < 4 || pixels > layout.limit)))
+      throw new Error('Invalid ruby grid')
+    const rebuild = sides !== this.previous || shoulder !== this.shoulder
+    const extract = view.compare && (sides !== this.extracted_sides || shoulder !== this.extracted_shoulder)
     this.values[0] = yaw % (2 * Math.PI)
     this.values[1] = pitch
-    this.values[2] = view.compare ? zoom * .64 : zoom
-    this.integers[3] = copies
+    this.values[2] = layout ? pixels * 2 / (1.78 * target.height) : view.compare ? zoom * .64 : zoom
+    this.integers[3] = population || copies
+    this.integers[8] = layout?.columns ?? 0
+    this.integers[9] = layout?.rows ?? 0
+    this.values[10] = shoulder
     this.integers[4] = sides
     this.integers[5] = Number(view.compare)
     this.device.queue.writeBuffer(this.uniforms, 0, this.values)
     const encoder = this.device.createCommandEncoder()
-    if (sides !== this.previous) {
+    if (rebuild) {
       const compute = encoder.beginComputePass()
       compute.setPipeline(this.cutter)
       compute.setBindGroup(0, this.cutting)
       compute.dispatchWorkgroups(Math.ceil(sides * 5 / 64))
       compute.end()
     }
-    if (view.compare && sides !== this.extracted_sides) {
+    if (extract) {
       this.extracted ??= this.device.createBuffer({ size: this.mesh.size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX })
       this.extraction ??= this.device.createBindGroup({ layout: this.extractor.getBindGroupLayout(0), entries: [
         { binding: 0, resource: { buffer: this.uniforms } }, { binding: 1, resource: { buffer: this.extracted } },
@@ -102,21 +134,24 @@ export class Crystal {
     render.setPipeline(this.stone)
     render.setBindGroup(0, this.facets)
     render.setVertexBuffer(0, this.mesh)
-    render.draw(sides * 27, view.compare ? 1 : copies)
+    const instances = population || 1
+    render.draw(sides * 27, view.compare ? instances : copies)
     if (view.compare && this.extracted) {
       render.setVertexBuffer(0, this.extracted)
-      render.draw(sides * 27, 1, 0, 1)
+      render.draw(sides * 27, instances, 0, instances)
       render.setPipeline(this.tracer)
       render.setBindGroup(0, this.tracing)
       const left = Math.floor(target.width * 2 / 3)
       render.setScissorRect(left, 0, target.width - left, target.height)
-      render.draw(3)
+      render.draw(layout ? 6 : 3, instances)
     }
     render.end()
     this.device.queue.submit([encoder.finish()])
-    if (this.previous !== sides) this.generations++
+    if (rebuild) this.generations++
     this.previous = sides
-    if (view.compare && sides !== this.extracted_sides) {
+    this.shoulder = shoulder
+    if (extract) {
+      this.extracted_shoulder = shoulder
       this.extractions++
       this.extracted_sides = sides
     }
@@ -170,19 +205,60 @@ export async function mount_crystal(canvas: HTMLCanvasElement, report: HTMLOutpu
     const reset = document.querySelector('#reset')
     if (!(cut instanceof HTMLSelectElement && zoom instanceof HTMLInputElement && copies instanceof HTMLInputElement && compare instanceof HTMLInputElement && labels instanceof HTMLElement && reset))
       throw new Error('Missing crystal controls')
+    const handful = document.querySelector('#handful')
+    const population = document.querySelector('#population')
+    const size = document.querySelector('#size')
+    const pixels = document.querySelector('#pixels')
+    const rate = document.querySelector('#rate')
+    const play = document.querySelector('#play')
+    const progress = document.querySelector('#progress')
+    const title = document.querySelector('#title')
+    const changes = document.querySelector('#changes')
+    if (!(handful instanceof HTMLInputElement && population instanceof HTMLSelectElement && size instanceof HTMLInputElement &&
+          pixels && rate instanceof HTMLSelectElement && play instanceof HTMLButtonElement && progress && title && changes instanceof HTMLElement))
+      throw new Error('Missing ruby controls')
     let view = initial_view()
+    let running = false
+    let sequence = 0
+    let pending = false
+    let dirty = false
+    const pause = () => {
+      running = false
+      play.textContent = 'Run 24 frames'
+      progress.textContent = ''
+    }
     const request = () => {
+      if (pending) { dirty = true; return }
       if (frame || lifetime.signal.aborted) return
       frame = requestAnimationFrame(() => {
         frame = 0
         if (!scene) return
         try {
+          if (running) {
+            sequence++
+            view.shoulder = deformation(sequence, Number(rate.value))
+            view.yaw += Math.PI / 72
+            progress.textContent = `${sequence} / 24`
+          }
           const start = performance.now()
           scene.draw(context.getCurrentTexture(), view)
           const elapsed = performance.now() - start
           report.textContent = view.compare
-            ? `${view.sides * 9} triangles per mesh · analytic builds: ${scene.generations} · extractions: ${scene.extractions} · right: no crystal mesh · ${elapsed.toFixed(2)} ms CPU submission`
-            : `${view.copies} × ${view.sides * 9} triangles · ${scene.generations} mesh build${scene.generations === 1 ? '' : 's'} · 32 B upload · ${elapsed.toFixed(2)} ms CPU submission`
+            ? `${view.population || 1} per method · ${view.sides * 9} triangles per mesh · analytic builds: ${scene.generations} · extractions: ${scene.extractions} · right: no crystal mesh · ${elapsed.toFixed(2)} ms CPU submission`
+            : `${view.copies} × ${view.sides * 9} triangles · ${scene.generations} mesh build${scene.generations === 1 ? '' : 's'} · 48 B upload · ${elapsed.toFixed(2)} ms CPU submission`
+          if (running) {
+            if (sequence === 24) {
+              running = false
+              play.textContent = 'Run 24 frames'
+            }
+            // Never queue a whole animation behind a slower GPU.
+            pending = true
+            void device.queue.onSubmittedWorkDone().then(() => {
+              pending = false
+              if (running || dirty) request()
+              dirty = false
+            }, fail)
+          }
         } catch { fail() }
       })
     }
@@ -210,6 +286,38 @@ export async function mount_crystal(canvas: HTMLCanvasElement, report: HTMLOutpu
       copies.disabled = view.compare
       request()
     }, options)
+    const update_grid = () => {
+      pause()
+      view.shoulder = 0
+      view.population = handful.checked ? Number(population.value) : 0
+      title.textContent = handful.checked ? 'A Handful of Rubies' : 'A crystal on the table'
+      changes.hidden = !handful.checked
+      if (population.parentElement) population.parentElement.hidden = !handful.checked
+      if (size.parentElement) size.parentElement.hidden = !handful.checked
+      zoom.disabled = compare.disabled = handful.checked
+      view.compare = handful.checked || compare.checked
+      copies.disabled = view.compare
+      labels.hidden = !view.compare
+      if (view.population) {
+        const limit = grid(view.population).limit
+        const clamped = Number(size.value) > limit
+        size.max = String(limit)
+        view.pixels = Number(size.value)
+        pixels.textContent = `${view.pixels} px${clamped ? ' · reduced to fit' : ''}`
+      }
+      request()
+    }
+    handful.addEventListener('change', update_grid, options)
+    population.addEventListener('change', update_grid, options)
+    size.addEventListener('input', update_grid, options)
+    rate.addEventListener('change', update_grid, options)
+    play.addEventListener('click', () => {
+      if (running) { pause(); return }
+      sequence = 0
+      running = true
+      play.textContent = 'Stop'
+      request()
+    }, options)
     const restore = () => {
       labels.hidden = true
       copies.disabled = false
@@ -218,7 +326,12 @@ export async function mount_crystal(canvas: HTMLCanvasElement, report: HTMLOutpu
       cut.value = String(view.sides)
       zoom.value = String(view.zoom * 100)
       copies.checked = false
-      request()
+      handful.checked = false
+      population.value = '100'
+      size.max = '42'
+      size.value = '40'
+      rate.value = '0'
+      update_grid()
     }
     reset.addEventListener('click', restore, options)
     window.addEventListener('pagehide', stop, options)

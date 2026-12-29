@@ -1,4 +1,4 @@
-import { Crystal, initial_view } from '../scratch/crystal.ts'
+import { Crystal, initial_view, deformation, grid } from '../scratch/crystal.ts'
 import TiltShift from '../src/Xenon/TiltShift.ts'
 import { captain_study } from '../scratch/captain.ts'
 import Cube from '../src/Athenaeum/meshes/Cube.ts'
@@ -184,6 +184,10 @@ async function crystal_checks(device) {
     try { action() } catch (error) { check(error.message === reason, 'wrong crystal diagnostic'); return }
     throw new Error('missing crystal diagnostic')
   }
+  rejects(() => grid(1001), 'Invalid ruby population')
+  rejects(() => deformation(25, 1), 'Invalid ruby sequence')
+  rejects(() => deformation(0, 2), 'Invalid ruby sequence')
+  check(deformation(5, 6) === 0 && deformation(6, 6) === .034 && deformation(24, 1) === 0, 'wrong shoulder phase')
   rejects(() => new Crystal(device, 'rgba8unorm', 1153, 720), 'Invalid crystal surface')
   for (const width of [192, 1152]) {
     const height = width * 5 / 8
@@ -238,6 +242,70 @@ async function crystal_checks(device) {
         const comparison = preview.cloneNode()
         comparison.getContext('2d').putImageData(new ImageData(await compare(), width, height), 0, 0)
         window.comparison_preview = comparison
+        for (const bad of [{ population: 1001 }, { population: -1 }])
+          rejects(() => crystal.draw(target, { ...view, ...bad }), 'Invalid ruby population')
+        for (const bad of [{ pixels: 15 }, { pixels: 3 }, { pixels: NaN }, { shoulder: .035 }, { compare: false }])
+          rejects(() => crystal.draw(target, { ...view, population: 1000, pixels: 12, ...bad }), 'Invalid ruby grid')
+        // Deliberately independent of grid(): check actual occupancy, including
+        // the four empty cells in the final row of the hundred-stone tray.
+        for (const [population, columns, rows, pixels] of [[1,1,1,560], [10,2,5,112], [1000,25,40,14], [100,8,13,40]]) {
+          Object.assign(view, { population, pixels })
+          const image = await frame()
+          for (let id = 0; id < rows * columns; id++) {
+            const x = Math.floor((id % columns + .5) * 384 / columns)
+            const y = Math.floor((Math.floor(id / columns) + .5) * 720 / rows)
+            for (let bank = 0; bank < 3; bank++) {
+              const at = (y * width + bank * 384 + x) * 4
+              check((image[at] > image[at+1] + 45) === (id < population), 'wrong ruby occupancy')
+            }
+          }
+          if (population === 100) {
+            const tray = preview.cloneNode()
+            tray.getContext('2d').putImageData(new ImageData(image, width, height), 0, 0)
+            window.handful_preview = tray
+          }
+        }
+        // Compare full masks, including the silhouette, at a steep viewing angle.
+        view.population = 1
+        view.pixels = 480
+        view.pitch = .8
+        const tilted = await frame()
+        const red = at => tilted[at] > tilted[at+1] + 45
+        for (const bank of [1, 2]) {
+          let union = 0, mismatch = 0
+          for (let y = 0; y < height; y++) for (let x = 3; x < 381; x++) {
+            const at = (y * width + x) * 4
+            const a = red(at), b = red(at + bank * 384 * 4)
+            if (a || b) union++
+            if (a !== b) mismatch++
+          }
+          check(union > 50000 && mismatch < union * .01, 'tilted silhouette mismatch')
+        }
+        view.pitch = initial_view().pitch
+        check(crystal.generations === 1 && crystal.extractions === 1, 'layout rebuilt geometry')
+        view.population = 10
+        view.pixels = 96
+        const resting = await frame()
+        for (const [interval, expected] of [[0,0],[6,4],[1,24]]) {
+          const builds = crystal.generations, extracts = crystal.extractions
+          for (let step = 1; step <= 24; step++) {
+            crystal.draw(target, { ...view, yaw: view.yaw + step * Math.PI / 72, shoulder: deformation(step, interval) })
+            if (step % 6 === 0) await device.queue.onSubmittedWorkDone()
+          }
+          check(crystal.generations - builds === expected && crystal.extractions - extracts === expected, 'wrong rebuild cadence')
+        }
+        view.shoulder = .034
+        const grown = await frame()
+        for (let bank = 0; bank < 3; bank++) {
+          let changes = 0
+          for (let y = 20; y < 54; y++) for (let x = 78; x < 114; x++) {
+            const at = (y * width + bank * 384 + x) * 4
+            if (Math.abs(resting[at] - grown[at]) > 20) changes++
+          }
+          check(changes > 5, 'shoulder failed to change')
+        }
+        Object.assign(view, initial_view())
+        check((await frame()).every((v, i) => v === first[i]), 'ruby grid recovery')
       } else {
         view.copies = 3
         const triple = await frame()
@@ -289,7 +357,7 @@ async function crystal_checks(device) {
 
 // White-box measurement on a disposable, already drawn comparison scene.
 // Reuse its actual pipelines and bindings; never enable timestamps in the viewer.
-async function crystal_timings(device) {
+async function crystal_timings(device, population = 0, pixels = 40) {
   const target = device.createTexture({ size: [1152, 720], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT })
   const scene = new Crystal(device, 'rgba8unorm', 1152, 720)
   const rounds = 9, paths = 5, count = rounds * paths * 2
@@ -297,7 +365,8 @@ async function crystal_timings(device) {
   const result = device.createBuffer({ size: count * 8, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC })
   const read = device.createBuffer({ size: count * 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ })
   try {
-    const view = { ...initial_view(), compare: true }
+    const view = { ...initial_view(), compare: true, population, pixels }
+    const instances = population || 1
     scene.draw(target, view)
     const encoder = device.createCommandEncoder()
     const color = target.createView(), depth = scene.depth.createView()
@@ -323,12 +392,12 @@ async function crystal_timings(device) {
         if (path === 4) {
           pass.setPipeline(scene.tracer)
           pass.setBindGroup(0, scene.tracing)
-          pass.draw(3)
+          pass.draw(population ? 6 : 3, instances)
         } else {
           pass.setPipeline(scene.stone)
           pass.setBindGroup(0, scene.facets)
           pass.setVertexBuffer(0, path === 2 ? scene.mesh : scene.extracted)
-          pass.draw(view.sides * 27, 1, 0, path - 2)
+          pass.draw(view.sides * 27, instances, 0, (path - 2) * instances)
         }
         pass.end()
       }
@@ -370,7 +439,11 @@ async function graphics(measure) {
     }
     const focus_ms = await focus_checks(device)
     const crystal_ms = await crystal_checks(device)
-    const gpu_us = timed ? await crystal_timings(device) : null
+    const gpu_us = timed ? [] : null
+    if (timed) {
+      const cases = measure === 'handful' ? [[1,12],[10,12],[100,12],[1000,12],[10,48],[10,96],[10,12]] : [[0,40]]
+      for (const [population, pixels] of cases) gpu_us.push(await crystal_timings(device, population, pixels))
+    }
     check(!await device.popErrorScope(), 'WebGPU validation error')
     return { samples, focus_ms, crystal_ms, gpu_us }
   } finally {

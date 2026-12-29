@@ -2,6 +2,7 @@
 struct View {
   yaw: f32, pitch: f32, zoom: f32, copies: u32,
   sides: u32, comparison: u32, width: f32, height: f32,
+  columns: u32, rows: u32, shoulder: f32, padding: f32,
 }
 struct Point { position: vec4f, normal: vec4f }
 @group(0) @binding(0) var<uniform> view: View;
@@ -10,8 +11,12 @@ struct Point { position: vec4f, normal: vec4f }
 // Extra samples round the six vertical ridges without moving the tip.
 const profile = array<vec2f, 6>(vec2f(.38,0),vec2f(.54,.16),vec2f(.54,1.12),
     vec2f(.48,1.24),vec2f(.21,1.60),vec2f(0,1.78));
+fn ring(row: u32) -> vec2f {
+  let base = profile[row];
+  return base + vec2f(select(0.,view.shoulder,row == 4u),0.);
+}
 fn corner(row: u32, side: u32) -> vec3f {
-  let polar = profile[row];
+  let polar = ring(row);
   let angle = f32(side % 6u) * 1.04719755;
   return vec3f(polar.x*cos(angle), polar.y, polar.x*sin(angle));
 }
@@ -39,8 +44,9 @@ fn field(p: vec3f) -> f32 {
   if view.sides == 18u { radial = max(radial,(x+.28867513*z)/.98125); }
   var distance = -p.y;
   for (var i=0u; i<5u; i++) {
-    let a = profile[i];
-    let slope = (profile[i+1u].x-a.x)/(profile[i+1u].y-a.y);
+    let a = ring(i);
+    let b = ring(i+1u);
+    let slope = (b.x-a.x)/(b.y-a.y);
     // All radial plane gradients have length <= 2/sqrt(3).
     distance = max(distance,(radial-a.x-slope*(p.y-a.y))*inverseSqrt(1.33333333+slope*slope));
   }
@@ -105,6 +111,13 @@ fn location(id: u32) -> vec3f {
   if id == 1u { return vec3f(-.86,.10,.56); }
   return vec3f(.91,-.21,.72);
 }
+// One local instance index per cell; the mesh passes use consecutive banks.
+fn center(index: u32, bank: u32) -> vec2f {
+  let col = f32(index % view.columns) + .5;
+  let row = f32(index / view.columns) + .5;
+  let x = (f32(bank) + col/f32(view.columns))/3.;
+  return vec2f(x*2.-1.,1.-2.*row/f32(view.rows));
+}
 struct Face {
   @builtin(position) pos: vec4f,
   @location(0) local: vec3f,
@@ -113,6 +126,14 @@ struct Face {
 }
 @vertex fn crystal(@location(0) p: vec4f, @location(1) normal: vec4f,
                    @builtin(instance_index) id: u32) -> Face {
+  if view.columns > 0u {
+    let local = turn(p.xyz,view.yaw);
+    let h = local.y-.84;
+    let projected = vec2f(local.x*view.height/view.width,h*cos(view.pitch)-local.z*sin(view.pitch));
+    let xy = center(id%view.copies,id/view.copies) + projected*view.zoom;
+    let depth = h*sin(view.pitch)+local.z*cos(view.pitch);
+    return Face(vec4f(xy,.5-depth*.2,1),p.xyz,turn(normal.xyz,view.yaw),local);
+  }
   let place = location(id);
   let angle = view.yaw + select(f32(id)*.37,0.,view.comparison == 1u);
   let w = turn(p.xyz,angle)*place.z + vec3f(place.x,0,place.y);
@@ -164,10 +185,25 @@ fn shade(p: vec3f, normal: vec3f) -> vec4f {
 
 // Orthographic rays start in front of the entire cut. The host scissors
 // this pass to the right third. Keep derivatives outside divergent flow.
-@fragment fn trace(@builtin(position) at: vec4f) -> @location(0) vec4f {
-  let uv = vec2f(2.*at.x-view.width,view.height-2.*at.y)/(view.height*view.zoom);
+struct Screen {
+  @builtin(position) pos: vec4f,
+  @location(0) @interpolate(flat) origin: vec2f,
+}
+@vertex fn bounds(@builtin(vertex_index) i: u32, @builtin(instance_index) id: u32) -> Screen {
+  if view.columns == 0u {
+    return Screen(vec4f(f32(i & 1u)*4.-1.,f32(i >> 1u)*4.-1.,.99,1),vec2f(2./3.,0));
+  }
+  // Two screen triangles bound the ray search, not the crystal surface.
+  let corners = array<vec2f,6>(vec2f(-1,-1),vec2f(1,-1),vec2f(-1,1),vec2f(-1,1),vec2f(1,-1),vec2f(1,1));
+  let origin = center(id,2u);
+  let extent = vec2f(.55*view.height/view.width,1.1)*view.zoom;
+  return Screen(vec4f(origin+corners[i]*extent,.99,1),origin);
+}
+@fragment fn trace(screen_ray: Screen) -> @location(0) vec4f {
+  let at = screen_ray.pos;
+  let uv = (vec2f(2.*at.x-view.width,view.height-2.*at.y)-screen_ray.origin*vec2f(view.width,view.height))/(view.height*view.zoom);
   let eye = vec3f(0,sin(view.pitch),cos(view.pitch));
-  let screen = vec3f(uv.x-location(2u).x,.84+uv.y*eye.z,-uv.y*eye.y);
+  let screen = vec3f(uv.x,.84+uv.y*eye.z,-uv.y*eye.y);
   let ray = turn(-eye,-view.yaw);
   var p = turn(screen+eye*1.12,-view.yaw);
   var hit = false;
@@ -189,6 +225,14 @@ fn shade(p: vec3f, normal: vec3f) -> vec4f {
 }
 @fragment fn evening(@builtin(position) at: vec4f) -> @location(0) vec4f {
   let uv = vec2f((2.*at.x-view.width)/view.height,1.-2.*at.y/view.height);
+  if view.columns > 0u {
+    let panel = fract(at.x*3./view.width);
+    let relief = noise(uv*8.)*.045 + noise(uv*31.)*.025;
+    let light = .5+.5*uv.y;
+    let stone = mix(vec3f(.045,.035,.08),vec3f(.19,.095,.18),light)+relief;
+    let seam = 1.-smoothstep(0.,.005,min(panel,1.-panel));
+    return vec4f(stone+seam*vec3f(.43,.25,.12),1);
+  }
   let sun = uv-vec2f(-.96,.54);
   let haze = exp(-1.6*length(sun));
   let y = uv.y;
