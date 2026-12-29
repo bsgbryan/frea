@@ -8,6 +8,8 @@ At `4aa295a` Mira (ChatGPT) recorded Bryan Maynard’s MVP direction relayed by 
 
 ## Red crystal study
 
+At `423633a` Mira (ChatGPT) extended Bryan Maynard’s existing timing investigation in `test/browser.js`, `test/browser.py`, `CRYSTALS.md` and `PROVENANCE.md` with interleaved controls and batched generation. Original checks only, no rights or runtime change.
+
 At `d1cbda3` Bryan Maynard approved Off the Path and requested single-screen demos. Mira (ChatGPT) extended existing `AGENTS.md`, `scratch/cavern.html`, `scratch/cavern.ts`, `src/Athenaeum/shaders/Cavern.wgsl`, `test/browser.js`, `test/browser.py`, `test/scratch/crystal.test.ts`, `CRYSTALS.md`, `README.md`, `CONTINUITY.md` and `PROVENANCE.md` with original presentation controls and checks under unchanged terms; no external material or simulation dependency.
 
 After Bryan Maynard reported a blank local cavern at `5ad7c87`, Mira (ChatGPT) extended Frea’s existing offline build and validation in `bin/cavern.ts`, `package.json`, `scratch/cavern.html`, `scratch/cavern.ts`, `test/browser.py`, `test/scratch/crystal.test.ts`, `README.md`, `CONTINUITY.md`, `CRYSTALS.md` and `PROVENANCE.md`. Original work under existing terms; `build/cavern.html` is an ignored derivative with no external material or new grant.

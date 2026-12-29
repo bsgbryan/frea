@@ -180,7 +180,7 @@ def offline_cavern(session: BrowserSession) -> None:
           }
           check()
         '''.replace('POSITION', path))
-        require(ready is True, 'Standalone cavern failed to start or walk')
+        require(ready is True, f'Standalone cavern did not reach path {path}')
         # Inspect only the automation canvas, never a desktop or personal window.
         png = session.find_element('id', 'cave').screenshot_as_base64
         require(len(png) < 16000000 and re.fullmatch(r'[A-Za-z0-9+/=]+', png) is not None, 'Invalid canvas capture')
@@ -249,7 +249,7 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
             for row in coverage:
                 if not is_list(row) or len(row) != 3 or not all(type(n) is int and 60000 < n < 100000 for n in row):
                     raise ValueError('Invalid coverage')
-            print('Covered pixels:', coverage)
+            print('Covered pixels:', coverage, 'Generation: 8 dispatches per pass, normalized per dispatch')
         gpu = result.get('gpu_us')
         if gpu is None:
             print('GPU pass timestamps unavailable')
@@ -269,7 +269,7 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
                     us = [timing(value, 5000000, 'Invalid GPU timestamp interval') for value in row]
                     if '--samples' in sys.argv:
                         print(case, label, 'us', us)
-                    summary.append(f'{label} {statistics.median(us):.2f} [{min(us):.2f},{max(us):.2f}]')
+                    summary.append(f'{label} {statistics.median(us):.2f} [{min(us):.2f},{max(us):.2f}] zeros={us.count(0)}')
                 print(case, 'GPU us median [min,max]:', ', '.join(summary))
     if name == 'Chrome' and ('--crystal' in sys.argv or handful or '--compare' in sys.argv or '--family' in sys.argv or '--cavern' in sys.argv):
         study = 'cavern' if '--cavern' in sys.argv else 'family' if '--family' in sys.argv else 'handful' if handful else 'comparison' if measure else 'crystal'

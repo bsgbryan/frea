@@ -373,30 +373,38 @@ async function crystal_checks(device) {
 
 // White-box measurement on a disposable, already drawn comparison scene.
 // Reuse its actual pipelines and bindings; never enable timestamps in the viewer.
-async function crystal_timings(device, population = 0, pixels = 40) {
+async function crystal_timings(device, cases, batch = 1) {
+  check(cases.length >= 1 && cases.length <= 7 && [1,8].includes(batch), 'invalid measurement budget')
   const target = device.createTexture({ size: [1152, 720], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT })
-  const scene = new Crystal(device, 'rgba8unorm', 1152, 720)
-  const rounds = 9, paths = 5, count = rounds * paths * 2
+  const scenes = cases.map(() => new Crystal(device, 'rgba8unorm', 1152, 720))
+  const rounds = 9, paths = 5, count = rounds * paths * 2 * cases.length
   const queries = device.createQuerySet({ type: 'timestamp', count })
   const result = device.createBuffer({ size: count * 8, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC })
   const read = device.createBuffer({ size: count * 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ })
   try {
-    const view = { ...initial_view(), compare: true, population, pixels }
-    const instances = population || 1
-    scene.draw(target, view)
+    const view = { ...initial_view(), compare: true }
+    cases.forEach(([population,pixels],i) => scenes[i].draw(target,{...view,population,pixels}))
+    await device.queue.onSubmittedWorkDone()
     const encoder = device.createCommandEncoder()
-    const color = target.createView(), depth = scene.depth.createView()
-    for (let round = 0; round < rounds; round++) {
+    const color = target.createView()
+    const visits = new Set()
+    for (let turn = 0; turn < rounds * cases.length; turn++) {
+      const round = Math.floor(turn / cases.length)
+      const workload = (round + turn) % cases.length
+      const scene = scenes[workload], depth = scene.depth.createView()
+      const population = cases[workload][0], instances = population || 1
+      const slot = workload * rounds + round
+      visits.add(slot)
       // Rotate order to avoid always charging the same path for the first pass.
       for (let j = 0; j < paths; j++) {
-        const path = (round + j) % paths
-        const index = (round * paths + path) * 2
+        const path = (round + workload + j) % paths
+        const index = (slot * paths + path) * 2
         const timestampWrites = { querySet: queries, beginningOfPassWriteIndex: index, endOfPassWriteIndex: index + 1 }
         if (path < 2) {
           const pass = encoder.beginComputePass({ timestampWrites })
           pass.setPipeline(path ? scene.extractor : scene.cutter)
           pass.setBindGroup(0, path ? scene.extraction : scene.cutting)
-          pass.dispatchWorkgroups(Math.ceil(view.sides * 5 / 64))
+          for (let repeat = 0; repeat < batch; repeat++) pass.dispatchWorkgroups(Math.ceil(view.sides * 5 / 64))
           pass.end()
           continue
         }
@@ -418,20 +426,21 @@ async function crystal_timings(device, population = 0, pixels = 40) {
         pass.end()
       }
     }
+    check(visits.size === rounds * cases.length, 'incomplete measurement rotation')
     encoder.resolveQuerySet(queries, 0, count, result, 0)
     encoder.copyBufferToBuffer(result, 0, read, 0, count * 8)
     device.queue.submit([encoder.finish()])
     await read.mapAsync(GPUMapMode.READ)
     const stamps = new BigUint64Array(read.getMappedRange())
-    return Array.from({ length: paths }, (_, path) => Array.from({ length: rounds - 1 }, (_, sample) => {
-      const at = ((sample + 1) * paths + path) * 2
-      return Number(stamps[at + 1] - stamps[at]) / 1000
-    }))
+    return cases.map((_,i) => Array.from({ length: paths }, (_, path) => Array.from({ length: rounds - 1 }, (_, sample) => {
+      const at = ((i * rounds + sample + 1) * paths + path) * 2
+      return Number(stamps[at + 1] - stamps[at]) / 1000 / (path < 2 ? batch : 1)
+    })))
   } finally {
     read.destroy()
     result.destroy()
     queries.destroy()
-    scene.dispose()
+    for (const scene of scenes) scene.dispose()
     target.destroy()
   }
 }
@@ -603,7 +612,7 @@ async function graphics(measure) {
     const gpu_us = timed ? [] : null
     if (timed) {
       const cases = measure === 'area' ? [[1,400],[4,200],[16,100],[64,50],[256,25],[1,400]] : measure === 'handful' ? [[1,12],[10,12],[100,12],[1000,12],[10,48],[10,96],[10,12]] : [[0,40]]
-      for (const [population, pixels] of cases) gpu_us.push(await crystal_timings(device, population, pixels))
+      gpu_us.push(...await crystal_timings(device, cases, measure === 'area' ? 8 : 1))
     }
     check(!await device.popErrorScope(), 'WebGPU validation error')
     return { samples, focus_ms, crystal_ms, gallery_ms, cave, gpu_us, coverage: window.coverage }
