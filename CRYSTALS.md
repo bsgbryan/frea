@@ -12,6 +12,22 @@ What can we stop doing without losing the glint on a ruby? Bryan Maynard asked M
 
 **Group by what changes together.** Ask how many distinct local shapes there are, how often they change, and how many change independently. A static crowd suggests shared geometry; an occasional edit suggests caching; continuous independent changes might favor a field. These are hypotheses. Compare equal outputs, not just counts. A compiler could narrow safe choices; George may only pick approved presentation fidelity within the author's bounds. He cannot remove a stone or change what it does. Compare with fixed fidelity and no viewer before calling this a tuner.
 
+## The cost of being wrong
+
+Does a queue that eventually empties mean the experience recovered? In the [immediate walk](#i-changed-my-mind) a fast first step didn't guarantee a prompt turn. To separate that question from display pacing, `--cavern` also runs the real pacer against offscreen work. A deterministic control first forces one full opportunity in a provisional 16-turn window, checks rollback to one, then requires a successful new comparison when conditions change. This control tests logic, not GPU speed.
+
+On the same machine and matrix as the immediate results, run Auto then Two without draining between phases within a policy. Advance the same alternating camera steps every callback, including when blocked. A slot represents a **group** ending in one completion notification, not one draw. Use 32 ordinary opportunities, 24 with a single 16-draw group followed by ordinary work, 72 with eight draws per admitted group, then 96 with one draw per group. At most three groups outstanding; reject hidden runs, verify counts and pose, drain before switching policies. Extra work includes CPU encoding and queue overhead; this is not isolated GPU time or a reproduction of a single expensive shader.
+
+Final matrix, Auto / Two. Blocked counts are opportunities, not consecutive hitches. Worst recovery wait includes any carryover from the preceding phase.
+
+| Browser | Blocked during spike phase / 24 (Auto, Two) | Blocked under load / 72 (Auto, Two) | Recovery groups / 96 (Auto, Two) | Worst recovery wait ms (Auto, Two) |
+|---|---:|---:|---:|---:|
+| Chrome | 3, 3 | 7, 7 | 96, 96 | 0, 0 |
+| Firefox | 20, 3 | 47, 48 | 92, 90 | 57.3, 83.0 |
+| Safari | 1, 1 | 2, 3 | 96, 96 | 0, 0 |
+
+All finished and drained. Firefox still exceeded the experimental 25 ms freshness target. In the preliminary matrix Firefox blocked 15 times under **both** policies during the spike phase, then admitted 91 recovery groups each. Treat the final spike difference as a reason to repeat in counterbalanced order, not proof of a winner. These test-only bursts are absent from the viewer and portable walk.
+
 ## I changed my mind
 
 What if I walk into the cavern before the entrance draw finishes, then immediately turn back? [Run the offline walk](README.md#take-the-reversal-test-too). The previous [warm comparison](#the-first-few-frames) deliberately waited for the entrance notification. This one does not. Both use the same viewer, original grain, polished cut and 1152 × 720 canvas. The normal viewer still defaults to Auto.

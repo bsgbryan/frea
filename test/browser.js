@@ -898,6 +898,43 @@ async function submission_trials(device,scene,format) {
 }
 
 // Exhaust the host-side window without asking the compositor to present stale frames.
+async function pressure_trials(device,scene,target) {
+  const rows = []
+  for (const strategy of ['auto','two']) {
+    const pacer = new Pacer(16,strategy), pose = entrance()
+    let pending = 0, waiting, failed = false
+    for (const [phase,turns] of [['ordinary',32],['spike',24],['heavy',72],['recovery',96]]) {
+      let peak = 0, blocked = 0, worst = 0, draws = 0, groups = 0
+      for (let i=0;i<turns;i++) {
+        const now = await new Promise(requestAnimationFrame)
+        check(!document.hidden && !failed,'pressure interrupted')
+        waiting ??= now
+        worst = Math.max(worst,now-waiting)
+        pacer.opportunity(pending>=pacer.limit,now-waiting,pending)
+        walk(pose,i%2 ? -.04 : .04,0,0)
+        if (pending>=pacer.limit) { blocked++; continue }
+        waiting = undefined
+        const start = performance.now(), revision = pacer.revision
+        const count = phase==='heavy' ? 8 : phase==='spike' && !groups ? 16 : 1
+        for (let j=0;j<count;j++) scene.draw(target,pose)
+        draws+=count
+        groups++
+        peak = Math.max(peak,++pending)
+        void device.queue.onSubmittedWorkDone().then(()=>{
+          pending--
+          pacer.complete(performance.now()-start,revision)
+        },()=>{ failed = true })
+      }
+      check(groups+blocked===turns && peak<=3 && Math.abs(pose.z+2.2)<1e-6,'pressure accounting')
+      if (phase==='recovery') check(groups>0,'no recovery draws')
+      rows.push([groups,draws,blocked,peak,worst,pacer.limit])
+    }
+    await device.queue.onSubmittedWorkDone()
+    check(!pending && !failed,'pressure drain failed')
+  }
+  return rows
+}
+
 async function burst_trials(device,scene,target) {
   const rows = []
   for (const limit of [1,2,3,4,8,16,16,8,4,3,2,1]) {
@@ -1026,6 +1063,17 @@ function pacing_checks() {
     }
     check(trial.limit===(keep ? 2 : 1) && trial.trial.retained===keep,'provisional evidence ignored')
   }
+  const wrong = new Pacer(16,'two')
+  for (let i=0;i<16;i++) {
+    wrong.complete(10,wrong.revision)
+    wrong.opportunity(i===8,i===8 ? 60 : 0,i===8 ? 2 : 1)
+  }
+  check(wrong.limit===1 && !wrong.trial.retained,'saturated trial retained')
+  for (let i=0;i<48;i++) {
+    wrong.complete(10,wrong.revision)
+    wrong.opportunity(i<8,i<8 ? 12 : 0)
+  }
+  check(wrong.limit===2 && wrong.decision.retained,'failed to recover after overload')
   const startup = new Pacer(16)
   for (let i=0;i<32;i++) {
     startup.complete(10,startup.revision)
@@ -1145,11 +1193,13 @@ window.cavern_research = async stage => {
     const jewels = await jeweler_trials(device,scene,target,format)
     stage('bursts')
     const bursts = await burst_trials(device,scene,target)
+    stage('pressure')
+    const pressure = await pressure_trials(device,scene,target)
     stage('crossing')
     const crossing = await crossing_trials(device,scene,target)
     stage('validation')
     check(!await device.popErrorScope(),'research validation error')
-    return {clocks,features,pipeline,replay,...jewels,bursts,crossing,...wide}
+    return {clocks,features,pipeline,replay,...jewels,bursts,pressure,crossing,...wide}
   } finally {
     scene.dispose()
     target.destroy()

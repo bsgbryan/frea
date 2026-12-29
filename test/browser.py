@@ -565,7 +565,7 @@ def cavern_research(session: BrowserSession) -> None:
     if isinstance(reason, str) and re.fullmatch(r'[a-zA-Z0-9 ,:]{1,80}', reason):
         raise ValueError(reason)
     for key, count, widths in [('clocks', 8, (5, 6)), ('rows', 8, (6,)), ('features', 6, (11,)), ('pipeline', 10, (6,)),
-                                   ('bursts', 12, (4,)), ('jewels', 8, (2,)), ('crossing', 8, (16,))]:
+                                   ('pressure', 8, (6,)), ('bursts', 12, (4,)), ('jewels', 8, (2,)), ('crossing', 8, (16,))]:
         rows = result.get(key)
         if not is_list(rows) or len(rows) != count:
             raise ValueError('Missing research samples')
@@ -582,6 +582,12 @@ def cavern_research(session: BrowserSession) -> None:
                 require(row[0] == limit and 1 <= row[1] <= limit, 'Invalid submission bound')
             print('Limit, peak, mean submit gap, worst input wait, mean callback gap ms, blocked callbacks',
                   [[round(n, 2) for n in row] for row in numbers])
+            continue
+        if key == 'pressure':
+            for i, (groups, draws, blocked, peak, wait, limit) in enumerate(numbers):
+                require(groups+blocked == (32,24,72,96)[i%4] and peak<=3 and 1<=limit<=3 and
+                        draws == (groups,groups+15,groups*8,groups)[i%4], 'Pressure batch mismatch')
+            print('Pressure auto then two: groups, draws, blocked, peak, wait ms, limit', numbers)
             continue
         if key == 'bursts':
             for limit, row in zip((1, 2, 3, 4, 8, 16, 16, 8, 4, 3, 2, 1), numbers):

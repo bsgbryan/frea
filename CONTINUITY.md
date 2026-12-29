@@ -4,6 +4,8 @@ Does the captain know about the bridge because the camera can see it? No. The ho
 
 ## Where to resume
 
+**[The cost of being wrong](CRYSTALS.md#the-cost-of-being-wrong):** `--cavern` includes offscreen pressure and rollback checks. The full `--cavern --rhythm` matrix passed. All queues drained, but Firefox missed 4–6 of 96 recovery opportunities in the final run. Separate resuming work from meeting a deadline; compare remaining notification age at reversal before promoting Two.
+
 **[I changed my mind](CRYSTALS.md#i-changed-my-mind):** run `bun run cavern` and take `build/turns.html` alongside the separate transfer comparison. Two improved immediate Firefox startup but not every reversal. Keep Auto unchanged. The complete `--cavern --rhythm` matrix passed including portable cancellation and recovery, with Safari cleanup confirmed. Await marked walks and independent hardware results; no scanout evidence.
 
 **[The first few frames](CRYSTALS.md#the-first-few-frames):** `#two` and `#probe` reached 180/180 moving submissions and zero unsent wait on both warm Firefox walks. Keep Auto unchanged: test motion before entrance completion and reversal before drain next. Host checks and `--cavern --rhythm` passed Chrome, Firefox and Safari; Safari cleanup confirmed. No scanout result, human-marked recording or discrete GPU data yet.
