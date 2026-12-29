@@ -241,6 +241,27 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
         raise ValueError('Invalid cavern results')
     cave_ms = timing(cave[0], 30000, 'Cavern exceeded 30 s watchdog')
     print(f'Cavern lifecycle {cave_ms:.1f} ms, visible/submitted {cave[1]}/{cave[2]}, skipped over five poses {cave[3]}')
+    mismatches = result.get('formula')
+    if not is_list(mismatches) or len(mismatches) != 2 or not all(type(v) is int and 0 <= v <= 4147200 for v in mismatches):
+        raise ValueError('Invalid reconstruction comparison')
+    print('GPU formula changed pixels / IDs:', mismatches)
+    transfers = result.get('transfers')
+    if not is_list(transfers) or len(transfers) != 5:
+        raise ValueError('Missing transfer trials')
+    for label, series in zip(('packed', 'resident', 'GPU', 'regenerated', 'GPU formula'), transfers):
+        if not is_list(series) or len(series) != 8:
+            raise ValueError('Invalid transfer sample count')
+        pairs: list[tuple[float, float]] = []
+        for pair in series:
+            if not is_list(pair) or len(pair) != 2:
+                raise ValueError('Invalid transfer sample')
+            sent, complete = (timing(v, 5000, 'Transfer exceeded 5 s') for v in pair)
+            require(sent <= complete, 'Reversed completion')
+            pairs.append((sent, complete))
+        print(label, 'median submit / complete ms', round(statistics.median(p[0] for p in pairs), 3),
+              round(statistics.median(p[1] for p in pairs), 3))
+        if '--samples' in sys.argv:
+            print(label, pairs)
     if measure:
         if area:
             coverage = result.get('coverage')

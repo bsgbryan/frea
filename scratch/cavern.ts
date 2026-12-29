@@ -41,15 +41,20 @@ export function walk(camera: Camera, forward: number, right: number, turn: numbe
 }
 
 // Five stones per bed, two banks, six stations. IDs stay fixed when culled.
-function arrangement() {
-  const data = new Float32Array(population * 8)
+function arrangement(data = new Float32Array(population * 8)) {
   for (let id = 0; id < population; id++) {
     const bed = Math.floor(id / 5), stone = id % 5
     const bank = bed % 2 ? 1 : -1
     const x = bank * (2.29 + [0,-.57,.41,-.35,.21][stone] + .095*Math.cos(id*13))
     const z = .55 + Math.floor(bed / 2)*3.2 + [0,.34,.69,-.39,-.51][stone] + bank*.37
     const scale = [1.27,.62,.83,.40,.49][stone] * (1+.17*Math.sin(id*7.2))
-    data.set([x,-.035,z,scale,id*2.39,id+1,0,0], id*8)
+    const at = id*8
+    data[at] = x
+    data[at+1] = -.035
+    data[at+2] = z
+    data[at+3] = scale
+    data[at+4] = id*2.39
+    data[at+5] = id+1
   }
   return data
 }
@@ -64,31 +69,56 @@ export class Cavern {
   private readonly instances: GPUBuffer
   private readonly depth: GPUTexture
   private readonly values = new Float32Array(8)
-  private readonly origins = beds
+  private readonly origins: Float32Array<ArrayBuffer>
+  private readonly indices = new Uint32Array(population)
+  private readonly resident?: GPUBuffer
+  private readonly commands?: GPUBuffer
+  private readonly choose?: GPUComputePipeline
+  private readonly selection?: GPUBindGroup
+  private readonly formula?: GPUComputePipeline
+  private readonly output?: GPUBindGroup
 
   private readonly packed = new Float32Array(population * 8)
   private readonly counts = new Uint32Array(4)
   private disposed = false
 
-  constructor(private device: GPUDevice, private format: GPUTextureFormat) {
+  constructor(private device: GPUDevice, private format: GPUTextureFormat, private strategy: 'pack' | 'index' | 'gpu' | 'regenerate' | 'formula' = 'pack') {
+    this.origins = strategy === 'regenerate' ? new Float32Array(beds.length) : beds
+    const indexed = strategy === 'index' || strategy === 'gpu' || strategy === 'formula'
     const module = device.createShaderModule({ code: crystal_source + '\n' + cavern })
     this.cuts = new Cuts(device,module)
     this.camera = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
-    this.instances = device.createBuffer({ size: this.packed.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST })
+    this.instances = device.createBuffer({ size: indexed ? this.indices.byteLength : this.packed.byteLength,
+      usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST | GPUBufferUsage.STORAGE })
+    if (indexed) {
+      this.resident = device.createBuffer({ size: beds.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST })
+      if (strategy === 'formula') {
+        this.formula = device.createComputePipeline({ layout:'auto', compute:{ module,entryPoint:'reconstruct' } })
+        this.output = device.createBindGroup({ layout:this.formula.getBindGroupLayout(0),entries:[{ binding:7,resource:{ buffer:this.resident } }] })
+      } else device.queue.writeBuffer(this.resident,0,beds)
+    }
     this.depth = device.createTexture({ size: [1152,720], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT })
     const pipeline = (entryPoint: string, fragment: string, buffers: GPUVertexBufferLayout[]) =>
       device.createRenderPipeline({ layout: 'auto', vertex: { module, entryPoint, buffers },
         fragment: { module, entryPoint: fragment, targets: [{ format }] },
         depthStencil: { format: 'depth24plus', depthCompare: 'less', depthWriteEnabled: true } })
     this.room = pipeline('backdrop','grotto',[])
-    this.stone = pipeline('mineral','ember',[crystal_layout, { arrayStride: 32, stepMode: 'instance', attributes: [
+    this.stone = indexed ? pipeline('resident','ember',[crystal_layout,{ arrayStride: 4, stepMode: 'instance',
+      attributes: [{ shaderLocation: 2, offset: 0, format: 'uint32' }] }]) : pipeline('mineral','ember',[crystal_layout, { arrayStride: 32, stepMode: 'instance', attributes: [
       { shaderLocation: 2, offset: 0, format: 'float32x4' }, { shaderLocation: 3, offset: 16, format: 'float32x4' },
     ] }])
     const camera = { binding: 3, resource: { buffer: this.camera } }
     this.rock = device.createBindGroup({ layout: this.room.getBindGroupLayout(0), entries: [camera] })
-    this.facets = device.createBindGroup({ layout: this.stone.getBindGroupLayout(0), entries: [
-      { binding: 0, resource: { buffer: this.cuts.uniforms } }, camera,
-    ] })
+    const entries = [{ binding: 0, resource: { buffer: this.cuts.uniforms } }, camera]
+    if (this.resident) entries.push({ binding: 4, resource: { buffer: this.resident } })
+    this.facets = device.createBindGroup({ layout: this.stone.getBindGroupLayout(0), entries })
+    if (strategy === 'gpu' || strategy === 'formula') {
+      this.commands = device.createBuffer({ size: 64, usage: GPUBufferUsage.INDIRECT | GPUBufferUsage.STORAGE })
+      this.choose = device.createComputePipeline({ layout:'auto', compute: { module, entryPoint:'choose' } })
+      this.selection = device.createBindGroup({ layout:this.choose.getBindGroupLayout(0), entries: [
+        ...entries,{ binding:5, resource:{ buffer:this.instances } },{ binding:6, resource:{ buffer:this.commands } },
+      ] })
+    }
   }
 
   draw(target: GPUTexture, camera: Camera, inspect = false, cull = true) {
@@ -99,6 +129,7 @@ export class Cavern {
         Math.abs(pitch) > 1.4 || height < .2 || height > 3.6 || Math.abs(yaw) > 2*Math.PI || ![6,12,18].includes(sides))
       throw new Error('Invalid cavern view')
     if (target.width !== 1152 || target.height !== 720 || target.format !== this.format) throw new Error('Invalid cavern target')
+    if (this.choose && !cull) throw new Error('Use packed reference for exhaustive drawing')
     const sin = Math.sin(yaw), cos = Math.cos(yaw)
     const encoder = this.device.createCommandEncoder()
     const cuts = this.cuts.prepare(encoder,{ ...family_view(), sides })
@@ -107,7 +138,20 @@ export class Cavern {
     this.device.queue.writeBuffer(this.camera,0,this.values)
     let submitted = 0
     this.counts.fill(0)
-    for (let family = 0; family < 4; family++) {
+    if (this.strategy === 'regenerate') arrangement(this.origins)
+    if (this.choose && this.selection) {
+
+      const compute = encoder.beginComputePass()
+      if (this.formula && this.output) {
+        compute.setPipeline(this.formula)
+        compute.setBindGroup(0,this.output)
+        compute.dispatchWorkgroups(1)
+      }
+      compute.setPipeline(this.choose)
+      compute.setBindGroup(0,this.selection)
+      compute.dispatchWorkgroups(1)
+      compute.end()
+    } else for (let family = 0; family < 4; family++) {
       for (let i = family*8; i < this.origins.length; i += 32) {
         const dx = this.origins[i]-x, dz = this.origins[i+2]-z
         const lateral = dx*cos-dz*sin, forward = dx*sin+dz*cos
@@ -116,12 +160,14 @@ export class Cavern {
         const radius = this.origins[i+3]*1.5
         const depth = forward*c+s*(this.origins[i+3]-.035-height)
         if (cull && .875*Math.abs(lateral)-depth > radius*Math.hypot(1,.875)) continue
-        for (let k = 0; k < 8; k++) this.packed[submitted*8+k] = this.origins[i+k]
+        if (this.resident) this.indices[submitted] = i/8
+        else for (let k = 0; k < 8; k++) this.packed[submitted*8+k] = this.origins[i+k]
         this.counts[family]++
         submitted++
       }
     }
-    if (submitted) this.device.queue.writeBuffer(this.instances,0,this.packed,0,submitted*8)
+    const bytes = submitted*(this.resident ? 4 : 32)
+    if (submitted) this.device.queue.writeBuffer(this.instances,0,this.resident ? this.indices : this.packed,0,bytes/4)
     const pass = encoder.beginRenderPass({ colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store' }],
       depthStencilAttachment: { view: this.depth.createView(), depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'discard' } })
     pass.setPipeline(this.room)
@@ -132,6 +178,12 @@ export class Cavern {
     pass.setVertexBuffer(1,this.instances)
     let first = 0
     for (let i = 0; i < 4; i++) {
+      if (this.commands) {
+        pass.setVertexBuffer(0,this.cuts.mesh(i))
+        pass.setVertexBuffer(1,this.instances,i*15*4,15*4)
+        pass.drawIndirect(this.commands,i*16)
+        continue
+      }
       if (!this.counts[i]) continue
       pass.setVertexBuffer(0,this.cuts.mesh(i))
       pass.draw(sides*27,this.counts[i],0,first)
@@ -140,7 +192,7 @@ export class Cavern {
     pass.end()
     this.device.queue.submit([encoder.finish()])
 
-    return { submitted, rebuilt: cuts.rebuilt, uploaded: 32 + cuts.uploaded + submitted*32 }
+    return { submitted: this.commands ? null : submitted, rebuilt: cuts.rebuilt, uploaded: 32 + cuts.uploaded + bytes }
   }
 
   dispose() {
@@ -148,6 +200,8 @@ export class Cavern {
     this.disposed = true
     this.cuts.dispose()
     this.camera.destroy()
+    this.commands?.destroy()
+    this.resident?.destroy()
     this.instances.destroy()
     this.depth.destroy()
   }
@@ -249,6 +303,7 @@ async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement) {
             walk(camera,f*scale,r*scale,axis('arrowright','arrowleft')*dt*1.8,axis('arrowup','arrowdown')*dt*1.5,u*scale)
           }
           const result = scene.draw(context.getCurrentTexture(),camera)
+          if (result.submitted === null) throw new Error('Missing CPU count')
           busy = true
           void device.queue.onSubmittedWorkDone().then(() => {
             busy = false

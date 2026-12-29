@@ -572,6 +572,42 @@ async function cavern_checks(device) {
       check(a.pixels.every((v,i) => v === b.pixels[i]), 'tilt lost stones')
     }
     const sharp = await snapshot(device,scene,{...camera,sides:6})
+    const strategies = ['pack','index','gpu','regenerate','formula']
+    window.formula = [0,0]
+    const trials = strategies.map(strategy => new Cavern(device,format,strategy))
+    const timings = strategies.map(() => [])
+    try {
+      for (const [x,z,yaw,sides] of [[0,-2.2,0,18],[.86,4,.73,12],[-.86,16,Math.PI,6],[0,16,0,18],[0,-3,Math.PI,18]]) {
+        const pose = {...camera,x,z,yaw,sides}
+        const all = await snapshot(device,scene,pose,false)
+        for (const [i,trial] of trials.entries()) {
+          const frame = await snapshot(device,trial,pose)
+          if (i === 4) {
+            // Experimental candidate, not an equivalent rendering path. Count failures.
+            const a = new Uint32Array(frame.pixels.buffer), b = new Uint32Array(all.pixels.buffer)
+            for (let j=0; j<a.length; j++) {
+              if (a[j] !== b[j]) window.formula[0]++
+              if (frame.pixels[j*4+3] !== all.pixels[j*4+3]) window.formula[1]++
+            }
+          } else check(frame.pixels.every((v,j) => v === all.pixels[j]), 'transfer changed image or ID')
+          const gpu = i === 2 || i === 4
+          const bytes = 80+frame.rebuilt*16+(gpu ? 0 : frame.submitted*(i===1 ? 4 : 32))
+          check(frame.uploaded === bytes && (frame.submitted === null) === gpu, 'transfer accounting')
+        }
+      }
+      // Rotate strategies at the entrance; wait for completion, not just encoding.
+      for (let round=0; round<9; round++) for (let j=0; j<trials.length; j++) {
+        const index = (round+j)%trials.length
+        const before = performance.now()
+        const result = trials[index].draw(target,camera)
+        const sent = performance.now()
+        await device.queue.onSubmittedWorkDone()
+        const complete = performance.now()
+        check(result.uploaded === [2000,320,80,2000,80][index], 'entrance upload mismatch')
+        if (round) timings[index].push([sent-before,complete-before])
+      }
+      window.transfer_ms = timings
+    } finally { trials.forEach(trial => trial.dispose()) }
     check(sharp.rebuilt === 4 && sharp.pixels.some((v,i) => v !== first.pixels[i]), 'unchanged cave detail')
     for (let i=0; i<24; i++) {
       scene.draw(target,{ ...camera, z:i*.65, sides:i%2 ? 12 : 18, yaw:i*.19 })
@@ -615,7 +651,7 @@ async function graphics(measure) {
       gpu_us.push(...await crystal_timings(device, cases, measure === 'area' ? 8 : 1))
     }
     check(!await device.popErrorScope(), 'WebGPU validation error')
-    return { samples, focus_ms, crystal_ms, gallery_ms, cave, gpu_us, coverage: window.coverage }
+    return { samples, focus_ms, crystal_ms, gallery_ms, cave, transfers: window.transfer_ms, formula: window.formula, gpu_us, coverage: window.coverage }
   } finally {
     device.destroy()
   }

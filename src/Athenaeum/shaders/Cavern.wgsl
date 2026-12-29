@@ -14,11 +14,48 @@ struct Gem {
   @location(2) @interpolate(flat) id: f32,
   @location(3) distance: f32,
 }
-@vertex fn mineral(@location(0) vertex: vec4f, @location(1) normal: vec4f,
-                   @location(2) place: vec4f, @location(3) pose: vec4f) -> Gem {
+struct Origin { place: vec4f, pose: vec4f }
+@group(0) @binding(4) var<storage, read> origins: array<Origin>;
+@group(0) @binding(5) var<storage, read_write> selected: array<u32>;
+@group(0) @binding(6) var<storage, read_write> commands: array<vec4u>;
+@group(0) @binding(7) var<storage, read_write> generated: array<Origin>;
+@compute @workgroup_size(64)
+fn reconstruct(@builtin(local_invocation_index) i: u32) {
+  if i >= 60u { return; }
+  let bank = select(-1.,1.,i%10u>=5u);
+  let j = i%5u;
+  let id = f32(i);
+  let x = bank*(2.29+array<f32,5>(0,-.57,.41,-.35,.21)[j]+.095*cos(id*13.));
+  let z = .55+f32(i/10u)*3.2+array<f32,5>(0,.34,.69,-.39,-.51)[j]+bank*.37;
+  let size = array<f32,5>(1.27,.62,.83,.40,.49)[j]*(1.+.17*sin(id*7.2));
+  generated[i] = Origin(vec4f(x,-.035,z,size),vec4f(id*2.39,id+1.,0,0));
+}
+// Four bounded lists preserve the original order. firstInstance remains zero.
+@compute @workgroup_size(4)
+fn choose(@builtin(local_invocation_index) family: u32) {
+  var count = 0u;
+  for (var i=family; i<60u; i+=4u) {
+    let place = origins[i].place;
+    let p = overlook(place.xyz+vec3f(0,place.w,0));
+    if .875*abs(p.x)-p.z <= place.w*1.5*length(vec2f(1,.875))+.00001 {
+      selected[family*15u+count] = i;
+      count++;
+    }
+  }
+  commands[family] = vec4u(view.sides*27u,count,0u,0u);
+}
+fn project_stone(vertex: vec4f, normal: vec4f, place: vec4f, pose: vec4f) -> Gem {
   let world = place.xyz+turn(vertex.xyz,pose.x)*place.w;
   let p = overlook(world);
   return Gem(vec4f(p.x*.875,p.y*1.4,p.z-.08,p.z),vertex.xyz,turn(normal.xyz,pose.x+camera.yaw),pose.y,p.z);
+}
+@vertex fn mineral(@location(0) vertex: vec4f, @location(1) normal: vec4f,
+                   @location(2) place: vec4f, @location(3) pose: vec4f) -> Gem {
+  return project_stone(vertex,normal,place,pose);
+}
+@vertex fn resident(@location(0) vertex: vec4f, @location(1) normal: vec4f,
+                    @location(2) index: u32) -> Gem {
+  return project_stone(vertex,normal,origins[index].place,origins[index].pose);
 }
 fn mist(c: vec3f, t: f32) -> vec3f {
   return mix(c,vec3f(.52,.31,.38),1.-exp(-.0027*t*t));

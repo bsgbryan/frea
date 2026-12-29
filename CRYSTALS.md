@@ -12,6 +12,20 @@ What can we stop doing without losing the glint on a ruby? Bryan Maynard asked M
 
 **Group by what changes together.** Ask how many distinct local shapes there are, how often they change, and how many change independently. A static crowd suggests shared geometry; an occasional edit suggests caching; continuous independent changes might favor a field. These are hypotheses. Compare equal outputs, not just counts. A compiler could narrow safe choices; George may only pick approved presentation fidelity within the author's bounds. He cannot remove a stone or change what it does. Compare with fixed fidelity and no viewer before calling this a tuner.
 
+## The stones that stayed put
+
+`bun run test:browsers --samples` compares five strategies with all 60 stones at five poses and three cuts. The reference submits every transform. All tests are on the M1 Max and browser versions in the equal-area section. At the entrance, one warmup then eight interleaved samples per method, milliseconds from before encoding to queue completion, including browser scheduling, **not** isolated GPU time or display latency. Median CPU submission rounded to zero throughout; a timer limit, not free work.
+
+| Strategy | Recurring entrance bytes | Chrome / Firefox / Safari ms | Exact RGBA and ID control |
+|---|---:|---|---|
+| Pack transforms (viewer) | 2000 | 1.95 / 100 / 2 | Pass |
+| Resident + CPU indices | 320 | 2.15 / 100 / 2 | Pass |
+| Resident + GPU selection | 80 | 2.30 / 101 / 2 | Pass |
+| Regenerate on CPU and pack | 2000 | 2.05 / 100 / 2 | Pass |
+| Regenerate on GPU and select | 80 | 2.10 / 100 / 2 | **Rejected** |
+
+Add 64 bytes once for four cuts, plus 1,920 initial transform bytes for the two resident paths. Indexed paths keep 1,920 GPU transform bytes and 240 index bytes; GPU selection also writes 64 indirect-command bytes. Four invocations each inspect 15 candidates in order. No count readback. The formula variant instead dispatches 64 lanes (60 active) to rebuild the transforms each redraw. Across 4,147,200 pixel comparisons, 1,378 differed including 10 ID pixels on each browser. The JS and WGSL expressions use different precision; this comparison does not isolate a particular operation. Do not infer gameplay identity changes from ID pixels or select the formula variant. No convincing speed win here: retain packing in the viewer, keep alternatives experimental. The standalone build uses minification to remain within the same artifact budget. No single-stone mutation test yet.
+
 ## Off the Path
 
 After `d1cbda3`, Explore and Free camera share yaw, pitch and a conservative room envelope (x ±2.55, z −4.4 to 18.4). Explore slides on independent axes using circular ground bounds (0.7 × scale + 0.18), not triangles. Flight bypasses stones, not the room, at height 0.2–3.6. These are study units and camera protections, not accurate cavern physics. Held keys use elapsed seconds capped at 60 ms, normalized diagonals and at most ten 0.05-unit substeps per move. No catch-up after a stall. Camera data grew from 16 to 32 bytes. The three browsers check resize, paging, movement with different cuts, culling under tilt, and offline pixels. Window requests: 900 × 580, 1100 × 760 and 830 × 560; assertions use actual inner dimensions. The 1152 × 720 backing surface stays fixed. At extreme zoom or impractically small windows content remains accessible rather than clipped.
