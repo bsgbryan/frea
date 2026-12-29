@@ -10,6 +10,8 @@ For a handoff or next phase, read [CONTINUITY.md](CONTINUITY.md) and verify the 
 
 ## Start with a useful, reversible step
 
+Prefer evidence from necessary work before adding diagnostic workloads. For cheap, bounded, reversible allowances, consider learning from actual use without delaying useful work. Keep the [limits and counterexamples](src/Yggdrasil/README.md#did-that-help) with Bryan Maynard’s approved guidance.
+
 Bryan Maynard approved [two decision principles](src/Yggdrasil/README.md#did-that-help): **Settle what we can once. Measure what depends on the moment.** And **when we intervene, measure whether we helped.** Separate detecting a problem, identifying its cause and checking the outcome. Never treat pressure alone as permission to discard fidelity permanently.
 
 **Before asking the world to become less beautiful, make sure the machinery isn't getting in its own way.** Bryan requires [stable presentation](src/Yggdrasil/README.md#stable-to-a-person): never visibly toggle quality to collect evidence. Protect defining features such as a gem’s principal facets separately from optional approximation detail. The host owns pacing and bounded submissions, not George. Bryan’s objective: **produce the freshest useful frame in time for presentation, not the most frames possible.** Coalesce obsolete views, never accepted inputs, simulation consequences or required events.

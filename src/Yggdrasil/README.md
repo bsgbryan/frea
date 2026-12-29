@@ -10,6 +10,10 @@ If the ferry disappears behind a hill, which work can we stop doing?
 
 **When we intervene, measure whether we helped.** Detect the missed target, investigate its cause, then compare the outcome with a baseline. These are three separate questions. Define the expected benefit, uncertainty, recovery and stopping rule before trying a reversible change. If the evidence doesn’t support sacrificing detail, restore it and report the unresolved shortfall. A before/after difference alone does not establish cause.
 
+**Before creating a diagnostic workload, ask whether the work we already need to perform can provide the evidence.** Bryan Maynard approved using an ordinary draw as an example. The [first entrance draw](../../CRYSTALS.md#the-first-few-frames) costs no extra submission, but includes setup and may finish too late. Report those limits rather than blocking input or pretending it represents steady motion.
+
+**When a reversible allowance is inexpensive, consider learning from its use rather than delaying useful work to predict its use.** Allowing two submissions need not put two in flight. Bound the trial, count actual use, check the outcome against a baseline and withdraw the allowance if it doesn't help. A busy slot alone doesn't prove benefit. Don't experiment this way when the trial risks scarce resources, visible instability, irreversible effects or another person's experience. This grants no new authority to George.
+
 ## Stable to a person
 
 **An improvement must not silently spend something that was already working.** Bryan Maynard wants a responsive walk to stay responsive while we address a hitch. Compare cadence, long gaps, recovery, freshness and visible transitions separately. A better average cannot excuse a worse stop or a flashing facet. State what remains unmeasured. [The live walk](../../CRYSTALS.md#catch-it-in-the-wild) lets Frea choose a submission allowance from real motion; it gives George no new authority over pacing or appearance.
