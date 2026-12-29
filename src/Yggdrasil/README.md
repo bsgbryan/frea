@@ -14,6 +14,10 @@ If the ferry disappears behind a hill, which work can we stop doing?
 
 **When a reversible allowance is inexpensive, consider learning from its use rather than delaying useful work to predict its use.** Allowing two submissions need not put two in flight. Bound the trial, count actual use, check the outcome against a baseline and withdraw the allowance if it doesn't help. A busy slot alone doesn't prove benefit. Don't experiment this way when the trial risks scarce resources, visible instability, irreversible effects or another person's experience. This grants no new authority to George.
 
+**Queue depth describes how much work is outstanding. It does not tell us how long a new intention must wait.** Bryan Maynard approved separating occupancy, age and response. At a reversal, record what is pending, how long since submission, when a slot becomes available and when the changed view is submitted. A notification is not a display receipt. Don't assume the oldest work will finish soonest just because it is old.
+
+**Recovery is not merely the resumption of useful work. It is the restoration of the required experience.** Bryan asks us to distinguish the first useful result from sustained cadence and freshness. Set the observation period, tolerances and relapse rule before measuring. Report unmet or unseen requirements separately. Neither an empty queue nor a return to the previous quality setting proves recovery.
+
 ## Stable to a person
 
 **An improvement must not silently spend something that was already working.** Bryan Maynard wants a responsive walk to stay responsive while we address a hitch. Compare cadence, long gaps, recovery, freshness and visible transitions separately. A better average cannot excuse a worse stop or a flashing facet. State what remains unmeasured. [The live walk](../../CRYSTALS.md#catch-it-in-the-wild) lets Frea choose a submission allowance from real motion; it gives George no new authority over pacing or appearance.

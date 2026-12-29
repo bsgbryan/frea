@@ -30,7 +30,24 @@ run.onclick = () => {
   active = run.disabled = policy.disabled = true
   cancel.disabled = false
   const strategy = policy.value, start = performance.now()
-  const changes = [], limits = []
+  const changes = [], limits = [], pending = []
+  // Completion promises are ordered on this queue. Keep at most three timestamps.
+  const study = {
+    sent(at,capacity) {
+      const change = changes.at(-1)
+      if (change && change.submit_ms===null) {
+        if (change.slot_ms===null) return fail()
+        change.submit_ms = at-change.at
+        change.limit_changed = capacity!==change.capacity
+      }
+      pending.push(at)
+    },
+    available(at,count,capacity,completed) {
+      if (completed) pending.shift()
+      const change = changes.at(-1)
+      if (change && change.slot_ms===null && count<capacity) change.slot_ms = at-change.at
+    }
+  }
   let callbacks = 0, stable = 0, last, stopped, restarted, input, first, initial, restart_z
   const fail = () => stop('Incomplete walk. Reload to retry.')
   timer = setTimeout(fail,20000)
@@ -44,7 +61,7 @@ run.onclick = () => {
     frame = requestAnimationFrame(step)
   })
   observer.observe(status,{childList:true})
-  mount(canvas,status,strategy,lifetime.signal).then(() => {
+  mount(canvas,status,strategy,lifetime.signal,study).then(() => {
     if (!canvas.walkState) fail()
   },error => {
     status.textContent = error.message
@@ -54,7 +71,7 @@ run.onclick = () => {
     if (!active) return
     if (document.hidden || status.textContent || ++callbacks>600) return fail()
     const state = canvas.walkState, now = performance.now()
-    if (state.peak>3 || state.grain) return fail()
+    if (state.pending!==pending.length || state.peak>3 || state.grain) return fail()
     if (limits.at(-1)?.[1]!==state.capacity) limits.push([callbacks,state.capacity])
     if (first===undefined && state.drawn > -2.2) first = now
     const change = changes.at(-1)
@@ -62,7 +79,9 @@ run.onclick = () => {
       change.response_ms = now-change.at
     if (callbacks===32 || callbacks===64) {
       const reverse = callbacks===32
-      changes.push({direction:reverse ? -1 : 1,pending:state.pending,capacity:state.capacity,z:state.drawn,at:now,response_ms:null})
+      changes.push({direction:reverse ? -1 : 1,pending:state.pending,capacity:state.capacity,z:state.drawn,at:now,
+        oldest_ms:pending.length ? now-pending[0] : null,newest_ms:pending.length ? now-pending.at(-1) : null,
+        slot_ms:state.pending<state.capacity ? 0 : null,submit_ms:null,limit_changed:false,response_ms:null})
       key(reverse ? 'w' : 's',false)
       key(reverse ? 's' : 'w',true)
       key('ArrowRight',reverse)
@@ -84,7 +103,7 @@ run.onclick = () => {
         if (first===undefined || first>=changes[0].at || state.yaw<=0 || !changes.every(c=>c.response_ms!==null) || state.drawn>=restart_z) return fail()
         const report = {study:'frea-turns-v1',strategy,units:'ms',initial_pending:initial,entrance_ms:input-start,
           first_motion_ms:first-start,after_input_ms:first-input,stopped,restarted,final_z:state.drawn,yaw:state.yaw,
-          limits,changes:changes.map(({pending,capacity,direction,response_ms})=>({pending,capacity,direction,response_ms})),
+          limits,changes:changes.map(({at,z,...sample})=>sample),
           walk:canvas.walkReport()}
         url = URL.createObjectURL(new Blob([JSON.stringify(report)],{type:'application/json'}))
         save.href = url

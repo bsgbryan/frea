@@ -10,6 +10,8 @@ For a handoff or next phase, read [CONTINUITY.md](CONTINUITY.md) and verify the 
 
 ## Start with a useful, reversible step
 
+Bryan Maynard asks us to distinguish queue depth from the wait for a new intention, and resumed work from restored experience. [Measure age, response and sustained recovery separately](src/Yggdrasil/README.md#did-that-help).
+
 Prefer evidence from necessary work before adding diagnostic workloads. For cheap, bounded, reversible allowances, consider learning from actual use without delaying useful work. Keep the [limits and counterexamples](src/Yggdrasil/README.md#did-that-help) with Bryan Maynard’s approved guidance.
 
 Bryan Maynard approved [two decision principles](src/Yggdrasil/README.md#did-that-help): **Settle what we can once. Measure what depends on the moment.** And **when we intervene, measure whether we helped.** Separate detecting a problem, identifying its cause and checking the outcome. Never treat pressure alone as permission to discard fidelity permanently.

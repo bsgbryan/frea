@@ -4,6 +4,10 @@ Does the captain know about the bridge because the camera can see it? No. The ho
 
 ## Where to resume
 
+**Cavern paused.** Follow the [research checkpoint](CRYSTALS.md#research-checkpoint--pause-here), not the historical next steps below. Preserve the fixtures and default. Don't launch unrelated experiments when validating another study.
+
+**[Room to change your mind](CRYSTALS.md#room-to-change-your-mind)** supersedes earlier walk and recovery notes. Keep Auto unchanged. Firefox Reserve had room but only submitted 13 moving views per pass. Distinguish the first post-change submission from crossing the last submitted depth. The first matrix lost Firefox visibility during crossing; the complete `--cavern --rhythm` rerun passed all three browsers with Safari cleanup. Host checks passed. Await human marks and other-machine results. Compare direction at the camera and in consecutive submissions before inferring what a person saw.
+
 **[The cost of being wrong](CRYSTALS.md#the-cost-of-being-wrong):** `--cavern` includes offscreen pressure and rollback checks. The full `--cavern --rhythm` matrix passed. All queues drained, but Firefox missed 4–6 of 96 recovery opportunities in the final run. Separate resuming work from meeting a deadline; compare remaining notification age at reversal before promoting Two.
 
 **[I changed my mind](CRYSTALS.md#i-changed-my-mind):** run `bun run cavern` and take `build/turns.html` alongside the separate transfer comparison. Two improved immediate Firefox startup but not every reversal. Keep Auto unchanged. The complete `--cavern --rhythm` matrix passed including portable cancellation and recovery, with Safari cleanup confirmed. Await marked walks and independent hardware results; no scanout evidence.

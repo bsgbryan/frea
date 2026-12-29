@@ -57,8 +57,14 @@ export class Recorder {
   blocked = 0
   saturated = false
 
-  mark() {
-    if (this.marked < 0 && this.cursor) this.marked = this.cursor-1
+  private marker?: {after_callback_ms:number | null,moving:boolean,trusted:boolean,segment:number}
+
+  mark(now?: number, moving = false, trusted = false) {
+    if (this.marked >= 0 || !this.cursor || this.saturated) return
+    this.marked = this.cursor-1
+    const elapsed = now !== undefined && this.previous >= 0 ? now-this.previous : NaN
+    this.marker = {after_callback_ms:Number.isFinite(elapsed) && elapsed>=0 ? elapsed : null,
+      moving,trusted,segment:this.segments}
   }
 
   pause() {
@@ -142,6 +148,6 @@ export class Recorder {
     }
     return {callbacks:this.callbacks.report(),submissions:this.submissions.report(),updates:this.updates,peak:this.peak,
       blocked:this.blocked,trigger:this.trigger,fields:[...fields],trace:window(this.trigger,this.rings[0]),
-      marked:this.marked,manual:window(this.marked,this.rings[1]),segments:this.segments,saturated:this.saturated}
+      marker:this.marker && {...this.marker},marked:this.marked,manual:window(this.marked,this.rings[1]),segments:this.segments,saturated:this.saturated}
   }
 }

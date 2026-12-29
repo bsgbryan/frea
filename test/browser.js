@@ -897,14 +897,53 @@ async function submission_trials(device,scene,format) {
   }
 }
 
-// Exhaust the host-side window without asking the compositor to present stale frames.
+// Confirmation requires a run of good intervals, not just the first draw.
+class Recovery {
+  first = null
+  cadence = null
+  restored = null
+  relapses = 0
+  changes = 0
+  steady = 0
+  fresh = 0
+  previous = null
+
+  constructor(start,limit) {
+    this.start = start
+    this.limit = limit
+  }
+
+  observe(now,sent,wait,limit) {
+    if (limit!==this.limit) this.changes++
+    this.limit = limit
+    const elapsed = now-this.start
+    const gap = this.previous===null ? elapsed : now-this.previous
+    if (gap>25 || wait>25) {
+      if (this.restored!==null) this.relapses++
+      this.restored = null
+      this.fresh = 0
+    }
+    if (gap>25) this.steady = 0
+    if (!sent) return
+    this.first ??= elapsed
+    if (this.previous!==null && gap<=25) {
+      if (++this.steady===12) this.cadence ??= elapsed
+      if (wait<=25 && ++this.fresh===12) this.restored = elapsed
+    }
+    this.previous = now
+  }
+
+  row() { return [this.first,this.cadence,this.restored,this.relapses,this.changes].map(n=>n ?? -1) }
+}
+
 async function pressure_trials(device,scene,target) {
   const rows = []
-  for (const strategy of ['auto','two']) {
+  for (const strategy of ['auto','two','two','auto']) {
     const pacer = new Pacer(16,strategy), pose = entrance()
     let pending = 0, waiting, failed = false
     for (const [phase,turns] of [['ordinary',32],['spike',24],['heavy',72],['recovery',96]]) {
       let peak = 0, blocked = 0, worst = 0, draws = 0, groups = 0
+      const recovery = phase==='recovery' ? new Recovery(performance.now(),pacer.limit) : null
       for (let i=0;i<turns;i++) {
         const now = await new Promise(requestAnimationFrame)
         check(!document.hidden && !failed,'pressure interrupted')
@@ -912,11 +951,17 @@ async function pressure_trials(device,scene,target) {
         worst = Math.max(worst,now-waiting)
         pacer.opportunity(pending>=pacer.limit,now-waiting,pending)
         walk(pose,i%2 ? -.04 : .04,0,0)
-        if (pending>=pacer.limit) { blocked++; continue }
+        if (pending>=pacer.limit) {
+          blocked++
+          recovery?.observe(performance.now(),false,now-waiting,pacer.limit)
+          continue
+        }
+        const age = now-waiting
         waiting = undefined
         const start = performance.now(), revision = pacer.revision
         const count = phase==='heavy' ? 8 : phase==='spike' && !groups ? 16 : 1
         for (let j=0;j<count;j++) scene.draw(target,pose)
+        recovery?.observe(performance.now(),true,age,pacer.limit)
         draws+=count
         groups++
         peak = Math.max(peak,++pending)
@@ -927,7 +972,7 @@ async function pressure_trials(device,scene,target) {
       }
       check(groups+blocked===turns && peak<=3 && Math.abs(pose.z+2.2)<1e-6,'pressure accounting')
       if (phase==='recovery') check(groups>0,'no recovery draws')
-      rows.push([groups,draws,blocked,peak,worst,pacer.limit])
+      rows.push([groups,draws,blocked,peak,worst,pacer.limit,...(recovery?.row() ?? [])])
     }
     await device.queue.onSubmittedWorkDone()
     check(!pending && !failed,'pressure drain failed')
@@ -1004,7 +1049,7 @@ function recorder_checks() {
     timing[0] = now+1
     timing[1] = now+2
     record.draw(id,i+1,0,60,now,timing,true)
-    if (i===6000 || i===7000) record.mark()
+    if (i===6000 || i===7000) record.mark(now+3,true,false)
     record.complete(id,4)
     if (i >= 13) record.complete(i-13,999)
   }
@@ -1013,7 +1058,13 @@ function recorder_checks() {
   check(trigger===100 && trace.length===13 && trace.every((r,i)=>r[0]===94+i && r[8]===4) && submissions.max===300,'hitch window overwritten')
   check(record.budget(26).callbacks.frequency && !record.budget(26).callbacks.severity &&
     record.budget(26).callbacks.recovery && !record.budget(26).wait && record.budget().wait===null,'experience limits')
-  const {manual,marked} = record.report()
+  const {manual,marked,marker} = record.report()
+  check(marker.after_callback_ms===3 && marker.moving && !marker.trusted && marker.segment===1,'marker misaligned')
+  const paused = new Recorder()
+  paused.begin(10,0,0)
+  paused.pause()
+  paused.mark(200,false,true)
+  check(paused.report().marker.after_callback_ms===null && !paused.report().marker.moving,'invented mark timing')
   check(marked===6000 && manual.length===13 && manual.every((r,i)=>r[0]===5994+i && r[8]===4),'perceived hitch lost')
   const short = new Recorder()
   short.mark()
@@ -1035,6 +1086,21 @@ function recorder_checks() {
 }
 
 function pacing_checks() {
+  const recovery = new Recovery(0,2)
+  for (let i=0;i<=12;i++) recovery.observe(i*10,true,0,2)
+  check(recovery.row().join()==='0,120,120,0,0','missing recovery confirmation')
+  recovery.observe(151,false,31,1)
+  check(recovery.row().join()==='0,120,-1,1,1','false sustained recovery')
+  for (let i=0;i<=12;i++) recovery.observe(160+i*10,true,0,1)
+  check(recovery.row().join()==='0,120,280,1,1','relapse not restored')
+  for (const strategy of ['pair','reserve']) {
+    const fixed = new Pacer(16,strategy)
+    for (let i=0;i<10000;i++) {
+      fixed.opportunity(true,10,2)
+      fixed.complete(100,fixed.revision)
+    }
+    check(fixed.allowance(true)===2 && fixed.allowance(false)===(strategy==='pair'?2:1) && fixed.revision===0,'reservation drift')
+  }
   const early = new Pacer(16,'early')
   early.opportunity(true,0)
   early.interrupt()

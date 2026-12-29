@@ -329,6 +329,13 @@ export class Pacer {
 
   constructor(private initial = 24, readonly strategy = 'auto') {
     if (strategy === 'two') this.try_overlap(0)
+    if (this.fixed) this.limit = 2
+  }
+
+  get fixed() { return this.strategy === 'pair' || this.strategy === 'reserve' }
+
+  allowance(changed: boolean) {
+    return this.strategy === 'reserve' && !changed ? 1 : this.limit
   }
 
   entrance(ms: number) {
@@ -362,7 +369,7 @@ export class Pacer {
   revision = 0
 
   complete(ms: number, revision: number) {
-    if (revision !== this.revision || !Number.isFinite(ms) || ms <= 0) return
+    if (this.fixed || revision !== this.revision || !Number.isFinite(ms) || ms <= 0) return
     this.drain += ms
     this.samples++
   }
@@ -372,6 +379,7 @@ export class Pacer {
     if (full) this.blocked++
     this.worst_wait = Math.max(this.worst_wait,wait)
     this.worst = Math.max(this.worst,wait)
+    if (this.fixed) return
     this.consecutive = full ? this.consecutive+1 : 0
     if (this.startup && this.strategy === 'early' && this.consecutive === 3) {
       this.try_overlap(this.turns+1)
@@ -426,7 +434,12 @@ export function draw_status(camera: Camera, submitted: number, rebuilt: number, 
   return `Analytic · 4 shared cuts · ${rebuilt} rebuilt · ${submitted} of 60 submitted · ${(population-submitted)*camera.sides*9} triangles skipped · ${uploaded} B uploaded · path ${camera.z.toFixed(1)}`
 }
 
-export async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement, observer = location.hash.slice(1), signal?: AbortSignal) {
+type WalkObserver = {
+  sent(at: number, capacity: number): void
+  available(at: number, pending: number, capacity: number, completed: boolean): void
+}
+
+export async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement, observer = location.hash.slice(1), signal?: AbortSignal, study?: WalkObserver) {
   const detail = document.querySelector('#detail')
   if (!(detail instanceof HTMLSelectElement)) throw new Error('Missing cavern controls')
   status.textContent = 'Starting WebGPU: requesting an adapter…'
@@ -474,7 +487,7 @@ export async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement
     let epoch = 0
     let pacer: Pacer | undefined, waiting_since: number | undefined
 
-    const strategy = ['early','two','probe','baseline'].includes(observer) ? observer : 'auto'
+    const strategy = study && ['pair','reserve'].includes(observer) ? observer : ['early','two','probe','baseline'].includes(observer) ? observer : 'auto'
     const timing = new Float64Array(2)
     let record: Recorder | undefined
     let views = 0, panel = -Infinity, ready = false, drawn = NaN, yaw = 0, rebuilt = 0, queue = -1
@@ -503,6 +516,7 @@ export async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement
       request()
     }
     const axis = (a: string,b: string) => Number(held.has(a))-Number(held.has(b))
+    let changed = false
     let last = 0, inspecting = false, dirty = false
     const request = () => {
       revision++
@@ -520,7 +534,8 @@ export async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement
         if (!moving) record?.pause()
         if (active && moving) {
           waiting_since ??= now
-          active.opportunity(pending >= capacity,now-waiting_since,pending)
+          active.opportunity(pending >= active.allowance(changed),now-waiting_since,pending)
+          if (active.limit > capacity) study?.available(performance.now(),pending,active.limit,false)
           capacity = active.limit
         }
         if (!active && pending >= capacity) { dirty = true; return }
@@ -534,7 +549,7 @@ export async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement
           }
           // Advance motion even if this particular view cannot be submitted.
           // Keep only the most recent pose and draw it once a slot returns.
-          if (pending >= capacity) {
+          if (pending >= (active && moving ? active.allowance(changed) : capacity)) {
             if (sample && id >= 0) sample.blocked++
             dirty = true
             if (held.size) request()
@@ -542,6 +557,7 @@ export async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement
           }
           dirty = false
           waiting_since = undefined
+          changed = false
           const pace_revision = active?.revision
           // A new policy object invalidates outstanding measurements, but ordinary
           // pointer movement must not starve the policy of completion samples.
@@ -552,9 +568,10 @@ export async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement
           const first = !ready
           const target = context.getCurrentTexture()
           const start = performance.now()
-          const result = scene.draw(target,camera,false,true,undefined,undefined,sample ? timing : undefined)
+          const result = scene.draw(target,camera,false,true,undefined,undefined,sample || study ? timing : undefined)
           if (result.submitted === null) throw new Error('Missing CPU count')
           const submitted_at = sample ? timing[1] : start
+          study?.sent(timing[1],capacity)
           pending++
           peak = Math.max(peak,pending)
           drawn = camera.z
@@ -579,6 +596,7 @@ export async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement
           void device.queue.onSubmittedWorkDone().then(async () => {
             if (lifetime.signal.aborted) return
             pending--
+            study?.available(performance.now(),pending,capacity,true)
             if (first && active && generation === epoch && !document.hidden) {
               active.entrance(performance.now()-start)
               capacity = active.limit
@@ -617,7 +635,7 @@ export async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement
       if (event.metaKey || event.ctrlKey || event.altKey) return
       if (key === 'h' || key === 'r') {
         if (event.repeat || !record) return
-        if (key === 'h') record.mark()
+        if (key === 'h') record.mark(performance.now(),held.size>0,event.isTrusted)
         else if (event.isTrusted) {
           const link = document.createElement('a')
           link.href = URL.createObjectURL(new Blob([JSON.stringify(report())],{type:'application/json'}))
@@ -635,10 +653,13 @@ export async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement
         waiting_since = undefined
         last = performance.now()
       }
+      if (!held.has(key)) changed = true
       held.add(key)
       request()
     },options)
-    canvas.addEventListener('keyup', event => held.delete(event.key.toLowerCase()),options)
+    canvas.addEventListener('keyup', event => {
+      if (held.delete(event.key.toLowerCase())) changed = true
+    },options)
     canvas.addEventListener('blur', () => held.clear(),options)
     window.addEventListener('blur', () => held.clear(),options)
     mode.addEventListener('change', () => {

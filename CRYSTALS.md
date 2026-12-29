@@ -2,6 +2,12 @@
 
 What can we stop doing without losing the glint on a ruby? Bryan Maynard asked Mira (ChatGPT) to keep this investigation reproducible. These are Frea presentation studies, not a benchmark of Legion, HOS or a game. [George’s first walk](#georges-first-walk) tests one scratch policy. [Four responsibilities](src/Yggdrasil/README.md): settle what we can once; measure what depends on the moment.
 
+## Research checkpoint · pause here
+
+Bryan Maynard chose to pause the cavern study. **Keep** shared shapes, bounded work, stable transitions, separate clocks and [evidence of recovery](src/Yggdrasil/README.md#did-that-help). **Keep experimental** the thresholds, George's scratch policy and the submission trials. Auto remains the default; neither a permanent reservation nor a new host responsibility follows from these samples.
+
+The [offline studies](README.md#take-the-gpu-comparison-to-another-machine) and [human mark](#the-human-clock) remain available. Reopen a specific question when a marked interruption, another machine or a real moving scene exposes a decision we cannot make. Defer spatial-age prediction, frame valuation and more elaborate recovery controllers. This is not evidence for a production scheduler, scanout timing or a change to Legion or HOS.
+
 ## What we know so far
 
 - **One cut, many stones (`88142b6`).** [Try the table](README.md#a-crystal-on-the-table). Moving a rigid instance doesn't change its local shape. Six profile levels give 54, 108 or 162 triangles. Each retained mesh reserves 15,552 bytes. The original 32-byte update grew to 48 with the grid. Draw only when something changes.
@@ -11,6 +17,47 @@ What can we stop doing without losing the glint on a ruby? Bryan Maynard asked M
 **Describe relationships too.** An author might want crystals along a southern wall, rarer and smaller near the mouth. A reviewed region, density rule, orientation, variation and seed could replace many stored transforms. A regular grid already demonstrates the narrow case. Test storage, regeneration, culling, movement and exception costs against explicit transforms. A seed cannot remember that Nell harvested the seventh ruby yesterday. Preserve stable world identities, removals and history independently of rendering, regeneration order and observers. No generated placement rule is a gameplay decision.
 
 **Group by what changes together.** Ask how many distinct local shapes there are, how often they change, and how many change independently. A static crowd suggests shared geometry; an occasional edit suggests caching; continuous independent changes might favor a field. These are hypotheses. Compare equal outputs, not just counts. A compiler could narrow safe choices; George may only pick approved presentation fidelity within the author's bounds. He cannot remove a stone or change what it does. Compare with fixed fidelity and no viewer before calling this a tuner.
+
+## Room to change your mind
+
+If we always keep a free slot for a reversal, will turning around feel faster? Bryan Maynard asked us to test that idea and to distinguish depth, age and response. [Run the portable walk](README.md#take-the-reversal-test-too). This extends [the immediate route](#i-changed-my-mind); the viewer still defaults to Auto. Pair always allows two outstanding notifications. Reserve also allows two for a held-key change, including starting or reversing, but only one for continuing the same motion. Repeated keydown doesn't refresh the allowance. Both advance camera motion on blocked callbacks. Neither changes George's presentation. Unlike Two, these controls never adapt their ceiling.
+
+The additional `frea-turns-v1` fields are optional in older files. For each reversal sample the oldest and newest outstanding ages since queue submit returned (`oldest_ms`, `newest_ms`; null if empty). Track up to three timestamps in submission order, removing each on notification. `slot_ms` ends when a slot first becomes available through completion or a higher limit, zero if already available. `submit_ms` ends at the first subsequent submission return. `limit_changed` compares the allowance there with the one at the change. `response_ms` still ends when the harness observes submitted depth past the previous submitted depth in the new direction. Zero can reflect clock resolution. None of these measures scanout.
+
+### A free slot and an old view
+
+M1 Max, macOS 27.3 arm64, WebGPU backend unverified. Same 1152 × 720 scene, 830 × 560 outer window, 120 route callbacks including two stopped. `bun run test:browsers --cavern --rhythm` with [fixture setup](README.md#browser-checks). Auto, Early, Probe, Two, Pair, Reserve then reverse. First matrix rejected Firefox when hidden during crossing. Complete rerun below; times in ms, first / reverse order.
+
+| Firefox 162.0.1, first reversal | Pair | Reserve |
+|---|---:|---:|
+| Pending | 2 / 2 | 1 / 1 |
+| Oldest age | 7 / 10 | 84 / 93 |
+| Newest age | 0 / 1 | 84 / 93 |
+| Slot available | 2 / 1 | 0 / 0 |
+| First post-change submission | 8 / 4 | 7 / 6 |
+| Cross prior submitted depth | 8 / 4 | 119 / 106 |
+| Moving submissions, whole route | 88 / 83 | 13 / 13 |
+
+One free slot did not undo the cost of withholding earlier views. The camera can advance beyond the submitted position before the reversal. The next pose can incorporate the new direction yet remain ahead of that old position. We didn't directly measure the unsent displacement or what reached the display. At the **second** Pair reversal, both passes had two pending, but oldest/newest ages were 8/0 and 19/14 ms; slot waits were 1 and 35 ms. Age adds context, not a reliable prediction from two observations.
+
+Chrome 159.0.8154.113 and Safari 27.3 each submitted 118 moving views in both orders under both controls. First crossing times: Chrome Pair 8.6 / 8.6, Reserve 8.4 / 8.7; Safari Pair 18 / 16, Reserve 17 / 17. No compelling advantage to a permanent reservation. Firefox Two retained its allowance once and rejected it once, with first crossings of 7 and 70 ms. Don't change defaults on these samples.
+
+### When did the walk recover?
+
+Repeat [the offscreen pressure phases](#the-cost-of-being-wrong) in Auto → Two → Two → Auto order. Start the recovery clock just before requesting the first ordinary callback after heavy work. `first` measures time to the first ordinary group submission return. `cadence` confirms 12 consecutive inter-submission intervals ≤25 ms. `restored` also requires unsent waits ≤25 ms across that run. Check blocked callbacks too: a later gap or wait above 25 ms revokes confirmation and counts one relapse until reconfirmed. Report the last surviving confirmation or −1 if absent by the end of 96 opportunities. Count allowance changes separately. These are confirmation times, not the duration of a visible hitch or proof that every experience requirement recovered.
+
+| Firefox run | Groups / 96 | First ms | Cadence ms | Surviving confirmation ms | Relapses | Allowance changes |
+|---|---:|---:|---:|---:|---:|---:|
+| Auto | 65 | 6 | 294 | 684 | 1 | 1 |
+| Two | 79 | 42 | 142 | 742 | 2 | 1 |
+| Two | 91 | 50 | 150 | 150 | 0 | 0 |
+| Auto | 83 | 42 | 141 | 699 | 2 | 1 |
+
+Chrome and Safari each admitted all 96 groups in all four runs, without relapses or limit changes in the complete matrix. First / confirmation ranges: Chrome 7.6–8.7 / 107.6–108.4 ms; Safari 16–18 / 216–218 ms. Twelve intervals take longer at a slower cadence even without an interruption. Firefox changed limits at most once per recovery; that is not evidence of repeated oscillation or a guarantee against it.
+
+### The human clock
+
+The first H mark now adds `data.marker` to the [quiet report](#catch-it-in-the-wild). `after_callback_ms` compares handling time to the last sampled animation timestamp, not to display or perception; it is null if no current timestamp is available. `segment` counts motion segments and `moving` records whether a movement key was held. `trusted` is the browser's event flag, not proof of a human. No mark means no evidence of a perceived interruption, not evidence of smoothness. Compare the manual window's callback and submission gaps, blocking and notifications with the automatic trace separately. Short windows or a segment boundary limit interpretation. Scripted marks exercise the instrument only. No human-marked data or other-machine measurements were available for this comparison.
 
 ## The cost of being wrong
 

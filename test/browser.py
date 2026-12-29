@@ -326,6 +326,7 @@ def live_observers(session: BrowserSession, url: str) -> None:
             if (decision && decision.window!==24 && !(mode!=='baseline' && decision.window===16)) return false
             if (!views || canvas.walkState.drawn<=-2.2 || document.documentElement.scrollHeight>innerHeight) return false
             if (mode==='off' ? data!==undefined : (!data || data.manual.length!==13 || data.manual[6][0]!==data.marked ||
+              !data.marker?.moving || data.marker.trusted || data.marker.segment!==1 ||
               data.submissions.count!==views-1 || data.peak>3 || data.segments!==1)) return false
             if (mode==='full' ? data.updates!==views : mode==='4hz' ? !(data.updates>0 && data.updates<views) :
               (data?.updates || document.querySelector('#status').textContent)) return false
@@ -427,7 +428,7 @@ def immediate_walk(session: BrowserSession) -> None:
       return document.querySelector('#save').hidden && document.querySelector('#progress').textContent.startsWith('Cancelled')
     ''')
     require(cancelled is True, 'Immediate cancellation failed')
-    modes = ['auto','early','probe','two']
+    modes = ['auto','early','probe','two','pair','reserve']
     for name in modes + modes[::-1]:
         session.get('about:blank')
         session.get(page)
@@ -451,16 +452,24 @@ def immediate_walk(session: BrowserSession) -> None:
                 data.changes.length!==2 || !data.changes.every((c,i)=>c.direction===(i ? 1 : -1) &&
                   c.pending>=0 && c.pending<=3 && Number.isFinite(c.response_ms) && c.response_ms>=0) ||
                 Math.abs(data.first_motion_ms-data.entrance_ms-data.after_input_ms)>.01) return done(false)
+            for (const c of data.changes) {
+              if (c.pending ? !(Number.isFinite(c.oldest_ms) && Number.isFinite(c.newest_ms) && c.oldest_ms>=c.newest_ms && c.newest_ms>=0) :
+                c.oldest_ms!==null || c.newest_ms!==null) return done(false)
+              if (!Number.isFinite(c.slot_ms) || !Number.isFinite(c.submit_ms) || c.slot_ms<0 || c.slot_ms>c.submit_ms ||
+                  c.submit_ms>c.response_ms || typeof c.limit_changed!=='boolean' || c.pending<c.capacity && c.slot_ms!==0) return done(false)
+            }
+            if (['pair','reserve'].includes(data.strategy) && (data.limits.length!==1 || data.limits[0][1]!==2 || w.peak>2)) return done(false)
             if (!data.limits.length || data.limits.length>12 || !data.limits.every(([at,n],i)=>
                 n>=1 && n<=3 && at>(data.limits[i-1]?.[0] ?? 0))) return done(false)
             if (data.strategy==='two' && (typeof w.trial?.retained!=='boolean' || data.limits[0][1]!==2)) return done(false)
             done([data.entrance_ms,data.after_input_ms,data.first_motion_ms,w.worst_wait_ms,w.views,
               ...data.changes.flatMap(c=>[c.pending,c.response_ms]),data.stopped,data.restarted,
-              ...data.changes.map(c=>c.capacity),w.trial ? Number(w.trial.retained)+1 : 0,...data.limits.flat()])
+              ...data.changes.map(c=>c.capacity),w.trial ? Number(w.trial.retained)+1 : 0,...data.changes.flatMap(c=>[c.oldest_ms??0,c.newest_ms??0,c.slot_ms,c.submit_ms,Number(c.limit_changed)]),
+              w.data.submissions.max,...data.limits.flat()])
           }
           check()
         '''.replace('POLICY',name))
-        if not is_list(result) or not 16<=len(result)<=38 or len(result)%2:
+        if not is_list(result) or not 27<=len(result)<=49 or len(result)%2!=1:
             raise ValueError('Incomplete immediate walk: '+name)
         print('Immediate',name,[round(timing(v,22000,'Invalid immediate timing'),2) for v in result],flush=True)
 
@@ -565,12 +574,17 @@ def cavern_research(session: BrowserSession) -> None:
     if isinstance(reason, str) and re.fullmatch(r'[a-zA-Z0-9 ,:]{1,80}', reason):
         raise ValueError(reason)
     for key, count, widths in [('clocks', 8, (5, 6)), ('rows', 8, (6,)), ('features', 6, (11,)), ('pipeline', 10, (6,)),
-                                   ('pressure', 8, (6,)), ('bursts', 12, (4,)), ('jewels', 8, (2,)), ('crossing', 8, (16,))]:
+                                   ('pressure', 16, (6,11)), ('bursts', 12, (4,)), ('jewels', 8, (2,)), ('crossing', 8, (16,))]:
         rows = result.get(key)
         if not is_list(rows) or len(rows) != count:
             raise ValueError('Missing research samples')
         numbers: list[list[float]] = []
-        for row in rows:
+        for index, row in enumerate(rows):
+            if key == 'pressure':
+                if not is_list(row) or len(row)!=(11 if index%4==3 else 6):
+                    raise ValueError('Invalid pressure row')
+                numbers.append([-1 if j in (7,8) and v==-1 else timing(v,20000,'Invalid recovery value') for j,v in enumerate(row)])
+                continue
             if not is_list(row) or len(row) not in widths or (numbers and len(row) != len(numbers[0])):
                 raise ValueError('Invalid research row')
             numbers.append([timing(v, 829440 if key == 'features' else 5000, 'Invalid research value') for v in row])
@@ -584,10 +598,16 @@ def cavern_research(session: BrowserSession) -> None:
                   [[round(n, 2) for n in row] for row in numbers])
             continue
         if key == 'pressure':
-            for i, (groups, draws, blocked, peak, wait, limit) in enumerate(numbers):
+            for i, (groups, draws, blocked, peak, wait, limit, *recovery) in enumerate(numbers):
+                if recovery:
+                    first, cadence, restored, relapses, changes = recovery
+                    require((cadence==-1 or first<=cadence) and (restored==-1 or 0<=cadence<=restored) and
+                            relapses<=8 and changes<=96, 'Invalid recovery sequence')
+                    print('Recovery',i//4,'groups, blocked, worst, first, cadence, restored, relapses, changes',
+                          [round(v,2) for v in [groups,blocked,wait,*recovery]])
                 require(groups+blocked == (32,24,72,96)[i%4] and peak<=3 and 1<=limit<=3 and
                         draws == (groups,groups+15,groups*8,groups)[i%4], 'Pressure batch mismatch')
-            print('Pressure auto then two: groups, draws, blocked, peak, wait ms, limit', numbers)
+            print('Pressure auto two two auto: groups, draws, blocked, peak, wait ms, limit', numbers)
             continue
         if key == 'bursts':
             for limit, row in zip((1, 2, 3, 4, 8, 16, 16, 8, 4, 3, 2, 1), numbers):
