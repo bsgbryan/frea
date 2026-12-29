@@ -1,5 +1,5 @@
 // Frea · Evening below the ridge. Original procedural study by Mira (ChatGPT).
-struct Camera { x: f32, z: f32, yaw: f32, inspect: f32, height: f32, c: f32, s: f32, pad: f32 }
+struct Camera { x: f32, z: f32, yaw: f32, inspect: f32, height: f32, c: f32, s: f32, grain: f32 }
 @group(0) @binding(3) var<uniform> camera: Camera;
 fn eye_position() -> vec3f { return vec3f(camera.x,camera.height,camera.z); }
 fn depth_at(z: f32) -> f32 { return clamp(1.-.08/max(z,.08),0.,.99999); }
@@ -34,11 +34,12 @@ fn reconstruct(@builtin(local_invocation_index) i: u32) {
 @compute @workgroup_size(4)
 fn choose(@builtin(local_invocation_index) family: u32) {
   var count = 0u;
-  for (var i=family; i<60u; i+=4u) {
+  let total = arrayLength(&origins);
+  for (var i=family; i<total; i+=4u) {
     let place = origins[i].place;
     let p = overlook(place.xyz+vec3f(0,place.w,0));
     if .875*abs(p.x)-p.z <= place.w*1.5*length(vec2f(1,.875))+.00001 {
-      selected[family*15u+count] = i;
+      selected[family*(total/4u)+count] = i;
       count++;
     }
   }
@@ -60,11 +61,26 @@ fn project_stone(vertex: vec4f, normal: vec4f, place: vec4f, pose: vec4f) -> Gem
 fn mist(c: vec3f, t: f32) -> vec3f {
   return mix(c,vec3f(.52,.31,.38),1.-exp(-.0027*t*t));
 }
+// Preserve the bright glints. Surface inclusions can darken a ruby by at
+// most 6/255 and cannot change depth, coverage, hue differences or identity.
+fn inclusions(p: vec3f) -> f32 {
+  let uv = vec2f(p.x+p.z*.61,p.y);
+  return .5*noise(uv*61.)+.3*noise(uv*129.)+.2*noise(uv*257.);
+}
 @fragment fn ember(g: Gem) -> @location(0) vec4f {
   let glow = .22+.23*g.point.y;
   let color = shade(g.point,vec3f(g.normal.xy,-g.normal.z)).rgb;
   let c = color*vec3f(.97,.7,1.05)+vec3f(.38,.042,.04)*glow;
-  return vec4f(mist(c,g.distance),select(1.,g.id/255.,camera.inspect>0.));
+  var shaded = mist(c,g.distance);
+  if camera.grain > 0. && max(shaded.g,shaded.b) < .55 {
+    shaded -= vec3f((6./255.)*inclusions(g.point));
+  }
+  // Wide inspection reserves alpha zero for rock and green for the ID bank.
+  if camera.inspect > 1.5 {
+    let id = u32(g.id)-1u;
+    return vec4f(shaded.r,f32(id/255u)/255.,shaded.b,f32(id%255u+1u)/255.);
+  }
+  return vec4f(shaded,select(1.,g.id/255.,camera.inspect>0.));
 }
 fn rock(p: vec2f) -> f32 {
   return .53*noise(p)+.27*noise(p*2.23)+.14*noise(p*5.1)+.06*noise(p*13.7);

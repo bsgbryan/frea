@@ -1,5 +1,7 @@
+import { Recorder } from '../scratch/recorder.ts'
+import { crossing_trials, population_trials } from '../scratch/crossing.js'
 import { Crystal, initial_view, deformation, grid } from '../scratch/crystal.ts'
-import { Cavern, clear_ground, entrance, snapshot, walk } from '../scratch/cavern.ts'
+import { Cavern, George, Pacer, clear_ground, entrance, snapshot, walk } from '../scratch/cavern.ts'
 import { Gallery, family_view } from '../scratch/gallery.ts'
 import TiltShift from '../src/Xenon/TiltShift.ts'
 import { captain_study } from '../scratch/captain.ts'
@@ -515,6 +517,113 @@ async function gallery_checks(device) {
   return performance.now()-start
 }
 
+function promise_holds(base, fine, format) {
+  const red = format === 'bgra8unorm' ? 2 : 0, blue = 2-red
+  let changes = 0, highlights = 0
+  for (let i=0; i<base.length; i+=4) {
+    if (base[i+3] !== fine[i+3]) return false
+    const bright = Math.max(base[i+1],base[i+blue]) >= 142
+    const protected_pixel = !base[i+3] || bright
+    if (base[i+3] && bright) highlights++
+    for (let k=0; k<3; k++) {
+      const diff = base[i+k]-fine[i+k]
+      if (diff < 0 || diff > (protected_pixel ? 0 : 6)) return false
+      if (diff) changes++
+    }
+    if (base[i+red] > base[i+1]+90 && fine[i+red] <= fine[i+1]+83) return false
+  }
+  return { changes, highlights }
+}
+
+async function walk_trials(device,scene,target,format) {
+  const visible = new George()
+  for (let i=0; i<10000; i++) {
+    visible.observe(i%20 < 10 ? 30 : 8)
+    if (visible.needs_control) visible.control(1,true)
+    check(visible.fine && visible.outcome !== 'testing', 'visible probe flicker')
+  }
+  const probe = new George()
+  for (const invalid of [0,-1,Infinity,NaN,undefined,20]) {
+    for (const ms of [21,21,invalid,21,16]) probe.observe(ms)
+    check(probe.fine, 'invalid or isolated pressure triggered switch')
+  }
+  for (let i=0; i<10000; i++) probe.observe(i%2 ? 21 : 11)
+  check(probe.fine, 'noise switched detail')
+  for (const ms of [16,21,21,21]) probe.observe(ms)
+  check(probe.fine && probe.needs_control, 'premature reduction')
+  probe.control(1)
+  check(!probe.fine, 'pressure ignored')
+  for (const ms of [16,16,90,16,16]) probe.observe(ms)
+  check(!probe.fine && probe.outcome === 'faster sample', 'improvement rejected')
+  for (let i=0; i<9; i++) probe.observe(11)
+  check(!probe.fine, 'early recovery')
+  for (const ms of [12,11,11,11,11,11]) probe.observe(ms)
+  check(!probe.fine, 'threshold counted')
+  probe.observe(11)
+  check(probe.fine, 'no recovery')
+
+  for (const idle of [0,NaN,-1,Infinity,15,20,100]) {
+    const veto = new George()
+    veto.control(1)
+    for (const ms of [30,30,30,30]) veto.observe(ms)
+    check(veto.needs_control, 'missing queue check')
+    veto.control(idle)
+    for (let i=0; i<10000; i++) veto.observe(30)
+    check(veto.fine && !veto.needs_control && veto.outcome === (idle >= 15 && Number.isFinite(idle) ? 'slow empty queue' : 'uncertain queue'), 'queue veto ignored')
+  }
+  for (const bad of [0,Infinity,NaN,100]) {
+    const trial = new George()
+    for (const ms of [100,100,100]) trial.observe(ms)
+    trial.control(1)
+    for (const ms of [10,100,100,100,bad]) trial.observe(ms)
+    check(trial.fine && trial.outcome === (bad === 100 ? 'no clear gain' : 'inconclusive'), 'failed trial retained')
+    for (let i=0; i<10000; i++) trial.observe(100)
+    check(trial.fine && trial.outcome, 'repeated failed intervention')
+    for (let i=0; i<10; i++) trial.observe(10)
+    for (const ms of [100,100,100]) trial.observe(ms)
+    trial.control(1)
+    for (const ms of [80,80,80,90,100]) trial.observe(ms)
+    check(!trial.fine && trial.outcome === 'faster sample', 'trial did not rearm')
+  }
+  const policy = new George(), reference = entrance()
+  const views = [entrance(),entrance(),entrance()], times = [[],[],[]], choices = []
+  for (let round=0; round<=12; round++) {
+    if (round) walk(reference,.3,.02,.01)
+    for (let j=0; j<3; j++) {
+      const i = (round+j)%3, pose = views[i]
+      pose.grain = i === 2 ? policy.fine : i === 1
+      if (round) walk(pose,.3,.02,.01)
+      const start = performance.now()
+      const draw = scene.draw(target,pose)
+      await device.queue.onSubmittedWorkDone()
+      const ms = performance.now()-start
+      check(Object.keys(reference).every(k => k === 'grain' || pose[k] === reference[k]), 'walk diverged')
+      if (!round) continue
+      check(!draw.rebuilt, 'grain rebuilt geometry')
+      times[i].push(ms)
+      if (i === 2) {
+        choices.push(Number(pose.grain))
+        policy.observe(ms)
+        if (policy.needs_control) {
+          const idle = performance.now()
+          await device.queue.onSubmittedWorkDone()
+          const empty = performance.now()-idle
+          policy.control(empty)
+          window.walk_control = [empty,Number(policy.fine)]
+        }
+      }
+    }
+    if (round && round%4 === 0) {
+      const frames = []
+      for (const pose of views) frames.push((await snapshot(device,scene,pose)).pixels)
+      check(promise_holds(frames[0],frames[1],format), 'walk broke visual promise')
+      const expected = frames[Number(views[2].grain)]
+      check(frames[2].every((v,i) => v === expected[i]), 'wrong adaptive image')
+    }
+  }
+  return [...times,choices]
+}
+
 async function cavern_checks(device) {
   const start = performance.now()
   const format = navigator.gpu.getPreferredCanvasFormat()
@@ -526,7 +635,7 @@ async function cavern_checks(device) {
     throw new Error('missing cave diagnostic')
   }
   try {
-    for (const bad of [{z:19},{x:3},{yaw:Infinity},{sides:0},{pitch:1.5},{height:0}]) reject({...camera,...bad},'Invalid cavern view')
+    for (const bad of [{grain:1},{z:19},{x:3},{yaw:Infinity},{sides:0},{pitch:1.5},{height:0}]) reject({...camera,...bad},'Invalid cavern view')
     const outside = entrance()
     for (let i=0; i<200; i++) walk(outside,0,.28,0)
     check(outside.x === 2.55, 'old side boundary retained')
@@ -571,7 +680,18 @@ async function cavern_checks(device) {
       const a = await snapshot(device,scene,pose), b = await snapshot(device,scene,pose,false)
       check(a.pixels.every((v,i) => v === b.pixels[i]), 'tilt lost stones')
     }
+    const fine = await snapshot(device,scene,{...camera,grain:true})
+    const evidence = promise_holds(first.pixels,fine.pixels,format)
+    check(evidence && evidence.changes > 500 && evidence.highlights > 10 && !fine.rebuilt, 'missing detail or glint')
+    window.walk_results = await walk_trials(device,scene,target,format)
+    const corrupted = fine.pixels.slice()
+    corrupted[3] ^= 1
+    check(!promise_holds(first.pixels,corrupted,format), 'lost ID accepted')
+    corrupted[3] ^= 1
+    corrupted[0] ^= 128
+    check(!promise_holds(first.pixels,corrupted,format), 'color corruption accepted')
     const sharp = await snapshot(device,scene,{...camera,sides:6})
+    check(!promise_holds(first.pixels,sharp.pixels,format), 'geometry change accepted')
     const strategies = ['pack','index','gpu','regenerate','formula']
     window.formula = [0,0]
     const trials = strategies.map(strategy => new Cavern(device,format,strategy))
@@ -580,6 +700,8 @@ async function cavern_checks(device) {
       for (const [x,z,yaw,sides] of [[0,-2.2,0,18],[.86,4,.73,12],[-.86,16,Math.PI,6],[0,16,0,18],[0,-3,Math.PI,18]]) {
         const pose = {...camera,x,z,yaw,sides}
         const all = await snapshot(device,scene,pose,false)
+        const detailed = await snapshot(device,scene,{...pose,grain:true})
+        check(promise_holds(all.pixels,detailed.pixels,format), 'crystal promise broken')
         for (const [i,trial] of trials.entries()) {
           const frame = await snapshot(device,trial,pose)
           if (i === 4) {
@@ -624,6 +746,417 @@ async function cavern_checks(device) {
   }
 }
 
+// Separate from the viewer: query readback happens only after all timed draws.
+async function clock_trials(device,scene,target,stage) {
+  const queries = device.features.has('timestamp-query') ? device.createQuerySet({type:'timestamp',count:18}) : null
+  const result = queries && device.createBuffer({size:144,usage:GPUBufferUsage.QUERY_RESOLVE|GPUBufferUsage.COPY_SRC})
+  const read = queries && device.createBuffer({size:144,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST})
+  const frame = () => {
+    stage(document.hidden ? 'hidden animation callback' : 'animation callback')
+    return new Promise(resolve => requestAnimationFrame(resolve))
+  }
+  const rows = []
+  try {
+    for (let i=0; i<9; i++) {
+      stage('drained notification')
+      const idle = performance.now()
+      await device.queue.onSubmittedWorkDone()
+      const empty = performance.now()-idle
+      const a = await frame(), b = await frame()
+      const pose = entrance()
+      const writes = queries ? {querySet:queries,beginningOfPassWriteIndex:i*2,endOfPassWriteIndex:i*2+1} : undefined
+      stage('render notification')
+      const start = performance.now()
+      scene.draw(target,pose,false,true,writes)
+      const submitted = performance.now()
+      await device.queue.onSubmittedWorkDone()
+      const notified = performance.now()
+      const next = await frame()
+      if (i) rows.push([submitted-start,notified-submitted,empty,b-a,next-b])
+    }
+    if (queries) {
+      stage('timestamp readback')
+      const encoder = device.createCommandEncoder()
+      encoder.resolveQuerySet(queries,0,18,result,0)
+      encoder.copyBufferToBuffer(result,0,read,0,144)
+      device.queue.submit([encoder.finish()])
+      await read.mapAsync(GPUMapMode.READ)
+      const stamps = new BigUint64Array(read.getMappedRange())
+      rows.forEach((row,i) => row.push(Number(stamps[2*i+3]-stamps[2*i+2])/1e6))
+    }
+    return rows
+  } finally {
+    read?.destroy()
+    result?.destroy()
+    queries?.destroy()
+  }
+}
+
+// Proposed comparison only. Even one missing stone or unretained glint matters.
+function near_feature(pixels,i,id,blue,brightness=0) {
+  const x = (i/4)%1152, y = Math.floor(i/4608)
+  for (let dy=-2; dy<=2; dy++) for (let dx=-2; dx<=2; dx++) {
+    if (dx*dx+dy*dy>4 || x+dx<0 || x+dx>=1152 || y+dy<0 || y+dy>=720) continue
+    const j = i+4*dx+4608*dy
+    if (pixels[j+3] !== id) continue
+    const light = Math.max(pixels[j+1],pixels[j+blue])
+    if (!brightness || (light >= 142 && Math.abs(light-brightness)<=12)) return true
+  }
+  return false
+}
+
+function feature_limits(base,variant,format) {
+  const blue = format === 'bgra8unorm' ? 0 : 2
+  let changed = 0, bright = 0, lost = 0, missing = 0, gained = 0, covered = 0
+  let distant = 0, unmatched = 0, recolored = 0, shifted = 0
+  for (let id=1; id<=60; id++) {
+    if (base.coverage[id] && !variant.coverage[id]) missing++
+    if (!base.coverage[id] && variant.coverage[id]) gained++
+  }
+  for (let i=0; i<base.pixels.length; i+=4) {
+    const id = base.pixels[i+3], same = id === variant.pixels[i+3]
+    if (!same) {
+      changed++
+      const other = variant.pixels[i+3]
+      if ((id && !near_feature(variant.pixels,i,id,blue)) || (other && !near_feature(base.pixels,i,other,blue))) distant++
+    }
+    if (!id) continue
+    covered++
+    if (same && [0,1,2].some(k => Math.abs(base.pixels[i+k]-variant.pixels[i+k])>6)) recolored++
+    const light = Math.max(base.pixels[i+1],base.pixels[i+blue])
+    if (light < 142) continue
+    bright++
+    const absent = !same || Math.max(variant.pixels[i+1],variant.pixels[i+blue]) < 142
+    if (absent) lost++
+    if (!near_feature(variant.pixels,i,id,blue,light)) unmatched++
+    else if (absent) shifted++
+  }
+  return [covered,changed,bright,lost,missing,gained,Number(!missing && !gained && !lost && changed*100 <= covered),distant,unmatched,recolored,shifted]
+}
+
+// Real canvas, synthetic input. Keep one ordered input per animation callback;
+// report time waiting for a submission slot separately from callback cadence.
+async function submission_trials(device,scene,format) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 1152
+  canvas.height = 720
+  canvas.style.cssText = 'position:fixed;inset:0;width:min(100vw,160vh);height:auto'
+  document.body.append(canvas)
+  const context = canvas.getContext('webgpu')
+  const read = device.createBuffer({size:1152*720*4,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ})
+  const step = (pose,i) => walk(pose,.12,i%2 ? .03 : -.03,i*.002)
+  const reference = entrance()
+  for (let i=0; i<12; i++) step(reference,i)
+  const rows = []
+  try {
+    context.configure({device,format,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.COPY_SRC})
+    const expected = await snapshot(device,scene,reference)
+    for (const limit of [1,2,3,4,8,8,4,3,2,1]) {
+      const pose = entrance(), inputs = [], pending = new Set(), sent = [], waits = [], cadence = []
+      let received = 0, peak = 0, completed = 0, previous = 0, failed = false, blocked = 0
+      while (sent.length < 12) {
+        await new Promise(resolve => requestAnimationFrame(resolve))
+        const now = performance.now()
+        check(!failed && cadence.length < 600, 'submission stalled')
+        if (previous) cadence.push(now-previous)
+        previous = now
+        if (received < 12) inputs.push([received++,now])
+        if (pending.size >= limit) { blocked++; continue }
+        const [i,at] = inputs.shift()
+        check(i === sent.length, 'input reordered')
+        step(pose,i)
+        const target = context.getCurrentTexture()
+        scene.draw(target,pose,true)
+        if (i === 11) {
+          const encoder = device.createCommandEncoder()
+          encoder.copyTextureToBuffer({texture:target},{buffer:read,bytesPerRow:4608},[1152,720])
+          device.queue.submit([encoder.finish()])
+        }
+        sent.push(performance.now())
+        waits.push(sent[i]-at)
+        pending.add(i)
+        peak = Math.max(peak,pending.size)
+        void device.queue.onSubmittedWorkDone().then(() => {
+          if (!pending.delete(i) || completed++ !== i) failed = true
+        }, () => { failed = true })
+      }
+      await device.queue.onSubmittedWorkDone()
+      check(!failed && !inputs.length && !pending.size && completed === 12 && peak <= limit, 'submission accounting')
+      check(Object.keys(reference).every(key => reference[key] === pose[key]), 'pipeline movement changed')
+      await read.mapAsync(GPUMapMode.READ)
+      const pixels = new Uint8Array(read.getMappedRange())
+      check(pixels.every((value,i) => value === expected.pixels[i]), 'pipeline changed image')
+      read.unmap()
+      rows.push([limit,peak,(sent[11]-sent[0])/11,Math.max(...waits),cadence.reduce((a,b)=>a+b,0)/cadence.length,blocked])
+    }
+    return rows
+  } finally {
+    read.destroy()
+    context.unconfigure()
+    canvas.remove()
+  }
+}
+
+// Exhaust the host-side window without asking the compositor to present stale frames.
+async function burst_trials(device,scene,target) {
+  const rows = []
+  for (const limit of [1,2,3,4,8,16,16,8,4,3,2,1]) {
+    const pose = entrance(), start = performance.now()
+    for (let i=0; i<limit; i++) {
+      walk(pose,i%2 ? -.1 : .1,0,0)
+      scene.draw(target,pose)
+    }
+    const sent = performance.now()
+    await device.queue.onSubmittedWorkDone()
+    const end = performance.now()
+    rows.push([limit,sent-start,end-sent,(end-start)/limit])
+  }
+  return rows
+}
+
+async function jeweler_trials(device,scene,target,format) {
+  // emit() writes a,c,b,b,c,d on each lower face and a,c,b on each tip.
+  // Only equal corners on the same face may reuse that face's normal.
+  const indices = Uint16Array.from({length:486},(_,i) => i<432 && i%6===4 ? i-3 : i)
+  const both = indices.map((v,i) => i<432 && i%6===3 ? i-1 : v)
+  check(new Set(indices).size === 414 && new Set(both).size === 342,'wrong facet reuse')
+  const differences = [0,0,0]
+  const corners = device.createBuffer({size:indices.byteLength,usage:GPUBufferUsage.INDEX|GPUBufferUsage.COPY_DST})
+  const rows = []
+  try {
+    device.queue.writeBuffer(corners,0,indices)
+    let error = ''
+    try { scene.draw(target,{...entrance(),sides:6},false,true,undefined,corners) } catch (e) { error = e.message }
+    check(error === 'Invalid facet indices','cut mismatch accepted')
+    const pose = entrance()
+    for (const turn of [0,.24,.24,-.24,-.24]) {
+      walk(pose,turn,0,turn)
+      const base = await snapshot(device,scene,pose)
+      const reuse = await snapshot(device,scene,pose,true,corners)
+      check(base.pixels.every((v,i) => v === reuse.pixels[i]), 'principal facet changed')
+      check(feature_limits(base,reuse,format)[6] === 1,'facet promise broken')
+      device.queue.writeBuffer(corners,0,both)
+      const candidate = await snapshot(device,scene,pose,true,corners)
+      for (let i=0; i<base.pixels.length; i++) {
+        const delta = Math.abs(base.pixels[i]-candidate.pixels[i])
+        if (delta) differences[i%4 === 3 ? 1 : 0]++
+        differences[2] = Math.max(differences[2],delta)
+      }
+      device.queue.writeBuffer(corners,0,indices)
+    }
+    for (let round=0; round<9; round++) {
+      const row = []
+      for (let j=0; j<2; j++) {
+        const index = (round+j)%2, start = performance.now()
+        scene.draw(target,pose,false,true,undefined,index ? corners : undefined)
+        await device.queue.onSubmittedWorkDone()
+        row[index] = performance.now()-start
+      }
+      if (round) rows.push(row)
+    }
+    return {jewels:rows,differences}
+  } finally { corners.destroy() }
+}
+
+function recorder_checks() {
+  const record = new Recorder(), timing = new Float64Array(2)
+  let now = 0
+  for (let i=0; i<8000; i++) {
+    now += i === 100 ? 51 : i === 200 ? 300 : 25
+    const id = record.begin(now,1,0)
+    timing[0] = now+1
+    timing[1] = now+2
+    record.draw(id,i+1,0,60,now,timing,true)
+    if (i===6000 || i===7000) record.mark()
+    record.complete(id,4)
+    if (i >= 13) record.complete(i-13,999)
+  }
+  const {callbacks,submissions,trigger,trace} = record.report()
+  check(callbacks.count===7999 && callbacks.p99===25 && callbacks.over25===2 && callbacks.over50===2 && callbacks.over250===1 && callbacks.recovered===2,'interval histogram')
+  check(trigger===100 && trace.length===13 && trace.every((r,i)=>r[0]===94+i && r[8]===4) && submissions.max===300,'hitch window overwritten')
+  check(record.budget(26).callbacks.frequency && !record.budget(26).callbacks.severity &&
+    record.budget(26).callbacks.recovery && !record.budget(26).wait && record.budget().wait===null,'experience limits')
+  const {manual,marked} = record.report()
+  check(marked===6000 && manual.length===13 && manual.every((r,i)=>r[0]===5994+i && r[8]===4),'perceived hitch lost')
+  const short = new Recorder()
+  short.mark()
+  check(short.budget(0).wait===null && short.report().callbacks.p95===null && short.report().marked===-1,'empty evidence')
+  short.begin(0,0,0)
+  short.mark()
+  short.begin(25,0,0)
+  check(!short.report().trace.length,'threshold triggered')
+  short.begin(51,0,0)
+  check(short.report().trace.length===3,'partial trace fabricated')
+  let reason = ''
+  try { short.begin(0,0,0) } catch (error) { reason = error.message }
+  check(reason==='Invalid clock interval','reversed time accepted')
+  short.begin(80,0,0)
+  check(short.budget(0,2).callbacks.recovery===false && short.report().callbacks.episodes===1,'consecutive delays')
+  short.pause()
+  short.begin(5000,0,0)
+  check(short.report().callbacks.max===29 && short.report().manual.length===5 && short.report().callbacks.recovered===0,'idle counted')
+}
+
+function pacing_checks() {
+  const early = new Pacer(16,'early')
+  early.opportunity(true,0)
+  early.interrupt()
+  early.opportunity(true,0)
+  early.opportunity(true,9)
+  check(early.limit===1,'discontinuous pressure')
+  early.opportunity(true,18)
+  check(early.limit===2 && early.trial.at===4,'missed early pressure')
+  const probe = new Pacer(16,'probe')
+  probe.entrance(NaN)
+  probe.entrance(25)
+  probe.entrance(50)
+  check(probe.limit===1 && probe.probe_ms===25,'invalid or duplicate probe')
+  const late = new Pacer(16,'probe')
+  late.opportunity(false,0)
+  late.entrance(100)
+  check(late.limit===1,'late startup probe changed motion')
+  for (const strategy of ['two','probe']) for (const [uses,ms,keep] of [[2,10,false],[3,10,true],[16,0,false],[16,41,false]]) {
+    const trial = new Pacer(16,strategy)
+    trial.entrance(26)
+    check(trial.limit===2,'no provisional slot')
+    for (let i=0;i<16;i++) {
+      trial.complete(1,0)
+      trial.complete(ms,trial.revision)
+      trial.opportunity(false,0,Number(i<uses))
+    }
+    check(trial.limit===(keep ? 2 : 1) && trial.trial.retained===keep,'provisional evidence ignored')
+  }
+  const startup = new Pacer(16)
+  for (let i=0;i<32;i++) {
+    startup.complete(10,startup.revision)
+    startup.opportunity(i<8,0)
+    check(startup.limit===(i<15 ? 1 : 2),'unequal startup windows')
+  }
+  check(startup.decision?.retained && startup.decision.window===16 && startup.decision.blocked_before===8,'startup evidence')
+  const pacer = new Pacer()
+  const window_of = (misses,ms,wait=12) => {
+    for (let i=0; i<24; i++) {
+      pacer.complete(ms,pacer.revision)
+      pacer.opportunity(i<misses,i<misses ? wait : 0)
+    }
+  }
+  window_of(2,10)
+  window_of(24,NaN)
+  check(pacer.limit === 1,'noise increased depth')
+  window_of(8,10)
+  check(pacer.limit === 2,'no pacing trial')
+  pacer.complete(100000,0)
+  window_of(3,11)
+  window_of(8,12)
+  check(pacer.limit === 2,'pacing cooldown')
+  window_of(8,12)
+  check(pacer.limit === 3,'missing third slot')
+  window_of(4,12,30)
+  check(pacer.limit === 2,'staler input retained')
+  for (let i=0; i<3; i++) window_of(10,10)
+  window_of(10,10)
+  window_of(1,50)
+  check(pacer.limit === 2,'slow drain retained')
+  for (let i=0; i<6; i++) window_of(0,60)
+  check(pacer.limit === 1,'no recovery')
+  for (let i=0; i<1000; i++) {
+    window_of(i%2 ? 4 : 12,10)
+    check(pacer.limit>=1 && pacer.limit<=3,'unbounded pacing')
+  }
+}
+
+// A compact camera fixture, not a second simulation. Every crossing has an
+// ordered consequence, including the visits between two identical views.
+async function replay_trials(device,scene,format) {
+  const commands = [1,1,0,-1,-1,0,1,-1]
+  const expected = [1,2,2,1,0,0,1,0]
+  const history = ['0:enter','4:leave','6:enter','7:leave']
+  const replay = async stride => {
+    const pose = {...entrance(),grain:true}, events = [], images = new Map()
+    let position = 0, draws = 0
+    for (const [i,delta] of commands.entries()) {
+      const prior = position
+      position += delta
+      // Undo rotation after moving back along the same segment.
+      if (delta > 0) walk(pose,0,0,.125)
+      walk(pose,delta*.25,0,0)
+      if (delta < 0) walk(pose,0,0,-.125)
+      if (!prior && position) events.push(i+':enter')
+      if (prior && !position) events.push(i+':leave')
+      check(position === expected[i] && pose.yaw === expected[i]*.125,'skipped command')
+      if (!stride || (i+1)%stride) continue
+      const frame = await snapshot(device,scene,pose)
+      const key = expected[i]
+      const previous = images.get(key)
+      if (previous) check(frame.pixels.every((v,j) => v === previous[j]),'unstable repeated pose')
+      else images.set(key,frame.pixels)
+      draws++
+    }
+    check(events.join() === history.join(),'lost intermediate event')
+    return {pose,draws,images}
+  }
+  const none = await replay(0), all = await replay(1), sparse = await replay(4)
+  check([all,sparse].every(run => Object.keys(none.pose).every(k => none.pose[k] === run.pose[k])), 'replay pose mismatch')
+  for (const [key,pixels] of sparse.images) {
+    const expected_pixels = all.images.get(key)
+    check(pixels.every((v,i) => v === expected_pixels[i]),'stale sparse view')
+  }
+  check(all.images.size === 3 && all.images.get(1).some((v,i) => v !== all.images.get(0)[i]),'missing pause or movement')
+  return [none.draws,all.draws,sparse.draws,history.length]
+}
+
+window.cavern_research = async stage => {
+  const adapter = await navigator.gpu.requestAdapter()
+  const requiredFeatures = adapter.features.has('timestamp-query') ? ['timestamp-query'] : []
+  const device = await adapter.requestDevice({requiredFeatures})
+  device.pushErrorScope('validation')
+  const format = navigator.gpu.getPreferredCanvasFormat()
+  const target = device.createTexture({size:[1152,720],format,usage:GPUTextureUsage.RENDER_ATTACHMENT})
+  const scene = new Cavern(device,format)
+  try {
+    stage('clocks')
+    const clocks = await clock_trials(device,scene,target,stage)
+    stage('features')
+    const features = []
+    const corner = new Uint8Array(4608*2)
+    corner.set([0,154,0,7],8)
+    check(near_feature(corner,0,7,2,142) && !near_feature(corner,0,8,2,142) && !near_feature(corner,0,7,2,167), 'feature tolerance boundary')
+    corner.set([0,154,0,7],4604)
+    check(!near_feature(corner,4608,7,2,154), 'feature wrapped row')
+    for (const pose of [entrance(),{...entrance(),x:.86,z:4,yaw:.73}]) {
+      const base = await snapshot(device,scene,pose)
+      for (const sides of [18,12,6]) {
+        const variant = await snapshot(device,scene,{...pose,sides,grain:sides===18})
+        const scores = feature_limits(base,variant,format)
+        check(scores[0] > 0 && (sides !== 18 || (scores[6] === 1 && scores.slice(7).every(n => n === 0))), 'feature reference rejected')
+        features.push(scores)
+      }
+    }
+    check(features[2][6] === 0 && features[2][3] > 0, 'missing glint control')
+    stage('submission')
+    const pipeline = await submission_trials(device,scene,format)
+    stage('replay')
+    recorder_checks()
+    pacing_checks()
+    const replay = await replay_trials(device,scene,format)
+    stage('population')
+    const wide = await population_trials(device,target,format)
+    stage('jeweler')
+    const jewels = await jeweler_trials(device,scene,target,format)
+    stage('bursts')
+    const bursts = await burst_trials(device,scene,target)
+    stage('crossing')
+    const crossing = await crossing_trials(device,scene,target)
+    stage('validation')
+    check(!await device.popErrorScope(),'research validation error')
+    return {clocks,features,pipeline,replay,...jewels,bursts,crossing,...wide}
+  } finally {
+    scene.dispose()
+    target.destroy()
+    device.destroy()
+  }
+}
+
 async function graphics(measure) {
   const adapter = await navigator.gpu?.requestAdapter()
   check(adapter, 'WebGPU adapter unavailable')
@@ -651,7 +1184,7 @@ async function graphics(measure) {
       gpu_us.push(...await crystal_timings(device, cases, measure === 'area' ? 8 : 1))
     }
     check(!await device.popErrorScope(), 'WebGPU validation error')
-    return { samples, focus_ms, crystal_ms, gallery_ms, cave, transfers: window.transfer_ms, formula: window.formula, gpu_us, coverage: window.coverage }
+    return { samples, focus_ms, crystal_ms, gallery_ms, cave, walk: window.walk_results, control: window.walk_control ?? [], transfers: window.transfer_ms, formula: window.formula, gpu_us, coverage: window.coverage }
   } finally {
     device.destroy()
   }

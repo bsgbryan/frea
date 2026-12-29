@@ -10,6 +10,10 @@ For a handoff or next phase, read [CONTINUITY.md](CONTINUITY.md) and verify the 
 
 ## Start with a useful, reversible step
 
+Bryan Maynard approved [two decision principles](src/Yggdrasil/README.md#did-that-help): **Settle what we can once. Measure what depends on the moment.** And **when we intervene, measure whether we helped.** Separate detecting a problem, identifying its cause and checking the outcome. Never treat pressure alone as permission to discard fidelity permanently.
+
+**Before asking the world to become less beautiful, make sure the machinery isn't getting in its own way.** Bryan requires [stable presentation](src/Yggdrasil/README.md#stable-to-a-person): never visibly toggle quality to collect evidence. Protect defining features such as a gem’s principal facets separately from optional approximation detail. The host owns pacing and bounded submissions, not George. Bryan’s objective: **produce the freshest useful frame in time for presentation, not the most frames possible.** Coalesce obsolete views, never accepted inputs, simulation consequences or required events.
+
 Bryan’s MVP rule, relayed by Ada: solve known and likely cases first, protect against serious failures, and show a working result beside the simplest credible baseline. Let the real scene reveal what needs optimization before building general infrastructure. Keep validation proportional without skipping mandatory browser or safety checks. Explain what remains untested.
 
 **One screen per demo.** Bryan Maynard wants the whole canvas, primary controls, status and instructions visible together without page scrolling. Fit the available browser viewport, not the display resolution. Preserve aspect ratio and readable controls; page long diagnostics in place. Test short windows and resizing in the actual browser matrix. Never hide overflow to fake a fit or disable accessible zoom.

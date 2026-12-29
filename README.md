@@ -103,7 +103,19 @@ open build/cavern.html
 
 Open the generated **standalone** file, not the source template. The script and shaders travel inside the HTML; no sibling script access or relaxed Safari security settings needed. If startup stalls, note the stage below the controls. Rebuild and reopen the generated file before retrying. Browser tests also regenerate `build/cavern.html` and `build/cavern.js`.
 
-Click the picture. Hold **WASD** to walk and use all four arrows or drag to look around. **Explore** slides around conservative stone boundaries. **Free camera** passes through stones; hold **Q/E** to descend/ascend. Switching back inside a stone returns you to the center line. Choose Slow for a close look. **Entrance** restores the starting view. The canvas fits the remaining window at 16:10; use ‹ and › to page through inspection results. Try changing **Facets** near a cluster. **Inspect this view** lists each visible ruby, shared cut and final pixel count. Move and the list clears. Compare submitted stones with visible ones: a camera can point straight at a stone hidden behind another. [Read the cavern experiment](CRYSTALS.md#evening-below-the-ridge) before interpreting the counters. No server required; `bun run test:browsers --cavern` captures the entrance in `build/cavern.png` with the browser prerequisites below.
+**In flight → Auto** starts with one slot. Hold W and Frea uses the walk itself to decide whether to try a second or third. Compare fixed limits 1, 2, 3, 4 and 8. These are ceilings, not targets. Frea submits at most once per animation callback and lets older draws finish if you lower the limit. **Grain → George** keeps fine detail steady; he never flashes a cheaper image to collect evidence. **Original** turns grain off. [What did the shorter probe buy?](CRYSTALS.md#catch-it-in-the-wild)
+
+Click the picture. Hold **WASD** to walk and use all four arrows or drag to look around. **Explore** slides around conservative stone boundaries. **Free camera** passes through stones; hold **Q/E** to descend/ascend. Switching back inside a stone returns you to the center line. Choose Slow for a close look. **Entrance** restores the starting view. The canvas fits the remaining window at 16:10. Try changing **Facets** near a cluster. No server required; `bun run test:browsers --cavern` captures the entrance in `build/cavern.png` with the browser prerequisites below.
+
+**Felt a hitch?** With the scene focused, tap **H** once while walking. Keep moving for another second, stop, then press **R** to save `frea-walk.json` locally. There’s no on-screen confirmation. The first mark and the first automatic interruption are independent. Review the file before sharing: it contains timing, settings and short traces including camera depth, not a recording of your keys. Nothing is sent. Save before changing grain, facets or the submission limit, returning to Entrance, reloading or closing: those start a fresh record or discard it. [Trace fields, controls and limits](CRYSTALS.md#catch-it-in-the-wild).
+
+Curious about the first few steps? Open `build/cavern.html#two` in a fresh browser tab, click the scene and hold W. Frea can use a second slot immediately, then checks whether it was useful. Compare the ordinary file (unchanged Auto), `#early` and `#probe`. Load each separately; changing the fragment alone won't restart the experiment. [Startup measurements and what the browser can tell us about a click](CRYSTALS.md#the-first-few-frames).
+
+## The quiet observer
+
+Does updating the counters change the walk? `bun run cavern` also builds **`build/rhythm.html`**. Open that file, leave **In flight** at 3 and click **Start walk**. The camera follows 360 fixed steps out and back. Compare Full (every draw), 4 Hz (at most every 250 ms) and Quiet (results only); reverse the order on a repeat. Then compare Quiet at 1 and 8. Keep the window visible. A slow one-slot walk can take about 36 seconds in Firefox. Cancel or hide the window to discard a pass.
+
+**Save JSON** after each walk you want to keep, before starting another. Reports stay local and contain interval summaries and a short trace around the first gap over 25 ms, not a video or a hardware inventory. The two clocks measure browser callbacks and draw submissions, not what reached the screen. [Read the observations and limits](CRYSTALS.md#the-quiet-observer).
 
 ## A little ferry in focus
 
@@ -111,13 +123,21 @@ Look at the badge on the captain’s hat, then at the cottages on the far bank. 
 
 The browser suite also tests the lens without `--preview`. Each browser checks 16 moving-target frames and two 1200 × 750 studies across two lens lifetimes. The 30-second watchdog includes setup, CPU drawing, uploads, readbacks and checks; it is not an estimate of gameplay frame time.
 
+## Take the GPU comparison to another machine
+
+Run `bun run cavern` on the development Mac. Copy **only `build/crossing.html`** to your other machine. Open the file in a current WebGPU browser. No install, network, account or local server is needed. If local WebGPU is disabled, try a supported browser rather than relaxing security settings.
+
+1. Plug in, close unrelated GPU workloads and note the OS, browser version, power mode, GPU and driver. On a multi-GPU system select the browser’s GPU in the OS if available and verify activity with the OS GPU monitor. **High performance is a hint**, not proof of discrete VRAM. Mark unknowns explicitly.
+2. Choose the preference, select **Run comparison** and keep the page visible. A hidden or cancelled run is incomplete; rerun from the beginning. Reload if the device is lost. The scene is rendered offscreen.
+3. Review the report and click **Save JSON**. Repeat three times per configuration using the same file and browser version where possible. Rename each file locally. Send Bryan’s chosen reports and the configuration notes together, not screenshots of private system information. Nothing is uploaded automatically. [Workload and columns](CRYSTALS.md#portable-comparison-v1).
+
 ## Browser checks
 
 What if the worker carrying a warning disappears before the warning arrives? `bun run test:browsers` checks the saved world in a fresh worker, then checks actual pixels separately. It runs Google Chrome, Mozilla Firefox and Apple Safari in sequence. A missing or failed browser fails the suite.
 
 Setup for macOS (tested on 27.3 arm64, Python 3.13.3):
 
-1. Install the three browsers in `/Applications`. Enable Safari’s **Allow Remote Automation**, authorize SafariDriver if prompted, and leave Safari closed for its first automated launch. The runner never quits a personal browser.
+1. Install the three browsers in `/Applications`. Enable Safari’s **Allow Remote Automation**, authorize SafariDriver if prompted, and leave Safari closed for its first automated launch. The runner uses the installed `/usr/bin/swift` and macOS AppKit to request a normal quit after WebDriver teardown, including failed checks. It requires a fresh launch, `--automation`, the same PID and launch time, and no remaining normal browser window. Look for `Safari automation cleanup: closed`. Pre-existing or ambiguous instances are left alone; if cleanup is blocked, close Safari yourself before retrying. No force quit, Accessibility permission or personal browser scripting is required.
 2. In Frea, run `python3 -m venv .browser-tools` and `.browser-tools/bin/python -m pip install selenium==4.55.0`. This downloads development tools. Install matching `chromedriver` and `geckodriver` executables in `.browser-tools/bin/` from their official distributions. SafariDriver comes with macOS. No drivers are fetched by the test.
 3. In a trusted sibling `legion` checkout at `31231cd`, run `make test_world`. The test reads `WORLD.md`, checks the full verification artifact against its reviewed digest and rejects the silent profile as a negative control. If bytes differ, check the revision and Rust toolchain before reviewing any new pin.
 4. Back in Frea, run `bun run test:browsers`. If the sibling checkout has moved on, set `FREA_LEGION_FIXTURE` to the root of a separate trusted `31231cd` checkout built as above. The same oracle, digest and negative control apply. A temporary loopback server serves only the test and study pages, their bundles, the worker and the full probe. No scratch server or TLS files required.

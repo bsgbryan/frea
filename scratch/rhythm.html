@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frea · The quiet observer</title>
+<style>
+  * {box-sizing:border-box}
+  body {margin:auto;max-width:1200px;height:100dvh;padding:6px;display:flex;flex-direction:column;align-items:center;gap:5px;background:#0d0b19;color:#fff0de;font:14px/1.35 system-ui;text-align:center}
+  main {flex:1;min-height:100px;width:100%;container-type:size;display:grid;place-items:center}
+  canvas {width:min(100cqw,160cqh);height:auto;border-radius:10px}
+  section {display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}
+  button,select,a {font:inherit;border:1px solid #ad788a;border-radius:7px;padding:4px 7px;background:#33243e;color:inherit}
+  output {color:#ffcd92;font-variant-numeric:tabular-nums;min-height:2.8em}
+  p {margin:0} h1 {font:normal 24px Georgia,serif;margin:0}
+  @media(max-height:490px){h1 {display:none}}
+</style>
+<h1>The quiet observer</h1>
+<main><canvas id="route" width="1152" height="720" aria-label="Out and back through the crystal cavern"></canvas></main>
+<section>
+  <label>Diagnostics <select id="observer"><option>Full</option><option>4 Hz</option><option>Quiet</option></select></label>
+  <label>In flight <select id="depth"><option>1</option><option selected>3</option><option>8</option></select></label>
+  <button id="start">Start walk</button><button id="stop" disabled>Cancel</button>
+  <a hidden id="save" download="frea-rhythm-v1.json">Save JSON</a>
+</section>
+<output id="summary">Ready · 360 views, fixed fine grain. No upload.</output>
+<p>Keep this window visible. Compare the same limit across modes. Gaps measure callbacks and submissions, not screen refresh.</p>
+<script src="../build/rhythm.js"></script>
+</html>

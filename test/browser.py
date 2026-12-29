@@ -117,6 +117,60 @@ def handler(paths: dict[str, tuple[str, bytes]]) -> type[BaseHTTPRequestHandler]
     return Handler
 
 
+# SafariDriver ends the WebDriver session but can leave the automation app alive.
+# Retain a process identity, never a quit-by-name command or a saved PID.
+SAFARI_GUARD = '''
+import AppKit
+import CoreGraphics
+let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Safari")
+if apps.isEmpty { print("closed"); exit(0) }
+guard apps.count == 1, let app = apps.first, let date = app.launchDate,
+      let executable = app.executableURL, executable.lastPathComponent == "Safari"
+else { print("unconfirmed"); exit(0) }
+let pid = app.processIdentifier
+let token = String(pid) + ":" + String(date.timeIntervalSince1970)
+let expected = ProcessInfo.processInfo.environment["FREA_SAFARI_OWNER"] ?? ""
+if expected == "before" { print("preexisting"); exit(0) }
+let ps = Process(), pipe = Pipe()
+ps.executableURL = URL(fileURLWithPath: "/bin/ps")
+ps.arguments = ["-ww", "-p", String(pid), "-o", "command="]
+ps.standardOutput = pipe
+try ps.run()
+let command = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+ps.waitUntilExit()
+guard ps.terminationStatus == 0, command.hasPrefix(executable.path + " "),
+      command.split(whereSeparator: { c in c.isWhitespace }).contains("--automation")
+else { print("unconfirmed"); exit(0) }
+if expected == "capture" { print(token); exit(0) }
+guard expected == token, !app.isTerminated,
+      let windows = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String:Any]], !windows.isEmpty
+else { print("unconfirmed"); exit(0) }
+for w in windows where w[kCGWindowOwnerPID as String] as? Int32 == pid {
+    guard let layer = w[kCGWindowLayer as String] as? Int,
+          let bounds = w[kCGWindowBounds as String] as? [String:Any], let height = bounds["Height"] as? Double
+    else { print("unconfirmed"); exit(0) }
+    // Safari leaves short, hidden menu strips behind after closing the window.
+    if layer == 0 && (height > 40 || w[kCGWindowIsOnscreen as String] as? Bool == true) {
+        print("window open"); exit(0)
+    }
+}
+guard !app.isTerminated, app.terminate() else { print("quit declined"); exit(0) }
+for _ in 0..<30 {
+    if NSRunningApplication(processIdentifier: pid) == nil { print("closed"); exit(0) }
+    Thread.sleep(forTimeInterval: 0.1)
+}
+print("quit pending")
+'''
+
+
+def safari_guard(owner: str) -> str:
+    try:
+        return subprocess.check_output(['/usr/bin/swift', '-e', SAFARI_GUARD], text=True, timeout=12,
+                                       env={**os.environ, 'FREA_SAFARI_OWNER': owner}, stderr=subprocess.DEVNULL).strip()
+    except (OSError, subprocess.SubprocessError):
+        return 'unconfirmed'
+
+
 def launch(name: str):
     if name == 'Safari':
         return webdriver.Safari(service=webdriver.SafariService(executable_path='/usr/bin/safaridriver'))
@@ -151,11 +205,19 @@ def timing(value: object, limit: int, message: str) -> float:
     return float(value)
 
 
+class WindowSwitch(Protocol):
+    def window(self, window_name: str, /) -> None: ...
+
+
 class BrowserSession(Protocol):
     """Only the WebDriver calls we use; script results need runtime checks."""
 
     @property
     def capabilities(self) -> object: ...
+    @property
+    def current_window_handle(self) -> str: ...
+    @property
+    def switch_to(self) -> WindowSwitch: ...
     def set_page_load_timeout(self, time_to_wait: float, /) -> None: ...
     def set_script_timeout(self, time_to_wait: float, /) -> None: ...
     def get(self, url: str, /) -> None: ...
@@ -163,6 +225,232 @@ class BrowserSession(Protocol):
     def find_element(self, by: str, value: str, /) -> WebElement: ...
     def execute_async_script(self, script: str, /) -> object: ...
     def execute_script(self, script: str, /) -> object: ...
+
+
+def presentation(session: BrowserSession) -> None:
+    # Isolate browser timeline observation from the policy measurements.
+    session.execute_script('''
+      const supported = globalThis.PerformanceObserver?.supportedEntryTypes ?? []
+      const types = ['paint','event','long-animation-frame','longtask']
+      const evidence = {supported:types.filter(t=>supported.includes(t)),click:null,events:0,longFrames:0,longTasks:0}
+      const observers = []
+      for (const type of evidence.supported) {
+        const observer = new PerformanceObserver(list => {
+          for (const entry of list.getEntries()) {
+            if (type==='event') {
+              evidence.events++
+              if (entry.name==='click') evidence.click = entry.duration
+            }
+            if (type==='long-animation-frame') evidence.longFrames++
+            if (type==='longtask') evidence.longTasks++
+          }
+        })
+        if (type==='event') observer.observe({type,durationThreshold:16})
+        else observer.observe({type})
+        observers.push(observer)
+      }
+      const canvas = document.querySelector('canvas')
+      document.querySelector('#forward').addEventListener('click',event => {
+        evidence.trusted = event.isTrusted
+        evidence.before = canvas.walkState.drawn
+        const start = performance.now()
+        requestAnimationFrame(() => {
+          evidence.callback = performance.now()-start
+          evidence.after = canvas.walkState.drawn
+          requestAnimationFrame(() => { evidence.next = performance.now()-start })
+        })
+      },{once:true})
+      window.finishProbe = () => {
+        for (const observer of observers) observer.disconnect()
+        return evidence
+      }
+    ''')
+    session.find_element('id','forward').click()
+    result: object = session.execute_async_script('''
+      const done = arguments[0], canvas = document.querySelector('canvas')
+      let frames = 0
+      function settle() {
+        if (document.hidden || ++frames>120) return done(false)
+        if (frames<12 || !canvas.walkState.ready || canvas.walkState.pending) return requestAnimationFrame(settle)
+        const row = window.finishProbe()
+        done(row.trusted && row.after>row.before && row.next>=row.callback ? row : false)
+      }
+      requestAnimationFrame(settle)
+    ''')
+    require(is_record(result), 'Trusted click or subsequent animation callbacks missing')
+    print('Presentation proxies',result,flush=True)
+
+
+def live_observers(session: BrowserSession, url: str) -> None:
+    print('Live: views, slots, writes, external max ms, >25, submit max ms, wait max ms, probe ms, trial, peak, reverse ms, stop drain ms')
+    modes = ['full', '4hz', 'quiet', 'off', 'baseline', 'auto', 'early', 'probe', 'two']
+    for mode in modes + modes[::-1]:
+        # A fragment change alone would reuse the previous instrument.
+        session.get('about:blank')
+        session.get(url + 'cavern.html#' + mode)
+        result: object = session.execute_async_script('''
+          const done = arguments[0], canvas = document.querySelector('canvas'), mode = location.hash.slice(1)
+          const frame = () => new Promise(requestAnimationFrame)
+          const key = (type,key) => canvas.dispatchEvent(new KeyboardEvent(type,{key}))
+          const until = performance.now()+20000
+          const wait = async () => {
+            while (!canvas.walkState?.ready || canvas.walkState.pending) {
+              if (performance.now()>until) throw new Error('busy')
+              await frame()
+            }
+          }
+          async function run() {
+            await wait()
+            if (['full','4hz','quiet','off'].includes(mode)) {
+              const limit = document.querySelector('#limit')
+              limit.value = '3'
+              limit.dispatchEvent(new Event('change'))
+              await wait()
+            }
+            let last = await frame(), worst = 0, late = 0
+            key('keydown','w')
+            for (let i=0;i<180;i++) {
+              const now = await frame()
+              if (document.hidden) return false
+              worst = Math.max(worst,now-last)
+              if (now-last>25) late++
+              last = now
+              if (i===90) key('keydown','h')
+            }
+            key('keyup','w')
+            await wait()
+            const {capacity,views,data,worst_wait_ms,decision,strategy,trial,probe_ms} = canvas.walkReport()
+            if (worst_wait_ms!==undefined && strategy!==mode) return false
+            if (mode==='probe' && (!Number.isFinite(probe_ms) || !!trial!==(probe_ms>25))) return false
+            if (mode==='two' && !trial || trial && typeof trial.retained!=='boolean') return false
+            if (decision && decision.window!==24 && !(mode!=='baseline' && decision.window===16)) return false
+            if (!views || canvas.walkState.drawn<=-2.2 || document.documentElement.scrollHeight>innerHeight) return false
+            if (mode==='off' ? data!==undefined : (!data || data.manual.length!==13 || data.manual[6][0]!==data.marked ||
+              data.submissions.count!==views-1 || data.peak>3 || data.segments!==1)) return false
+            if (mode==='full' ? data.updates!==views : mode==='4hz' ? !(data.updates>0 && data.updates<views) :
+              (data?.updates || document.querySelector('#status').textContent)) return false
+            const far = canvas.walkState.drawn, reverse = performance.now()
+            key('keydown','s')
+            while (canvas.walkState.drawn>=far) {
+              if (document.hidden || performance.now()>until) return false
+              await frame()
+            }
+            const stop = performance.now()
+            key('keyup','s')
+            await wait()
+            const drained = performance.now()-stop, final = canvas.walkState.drawn
+            for (let i=0;i<5;i++) await frame()
+            if (canvas.walkState.drawn!==final || canvas.walkState.pending || document.hidden) return false
+            return [views,capacity,data?.updates ?? null,worst,late,data?.submissions.max ?? null,worst_wait_ms ?? null,
+              probe_ms ?? null,trial ?? null,data?.peak ?? null,stop-reverse,drained]
+          }
+          run().then(done,()=>done(false))
+        ''')
+        if not is_list(result) or len(result)!=12:
+            raise ValueError('Invalid live walk: ' + mode)
+        print('Live',mode,result,flush=True)
+
+
+def rhythm(session: BrowserSession) -> None:
+    session.set_window_size(900, 580)
+    session.get((ROOT / 'build/rhythm.html').as_uri())
+    cancelled = session.execute_script('''
+      const el = id => document.getElementById(id)
+      el('start').click()
+      el('stop').click()
+      return !el('start').disabled && el('save').hidden && el('summary').textContent.startsWith('Cancelled')
+    ''')
+    require(cancelled is True, 'Walk cancellation failed')
+    # Reverse the observer order on the repeat. Keep the depth controls separate.
+    for mode, limit in [(0,3),(1,3),(2,3),(2,3),(1,3),(0,3),(2,1),(2,8)]:
+        result: object = session.execute_async_script('''
+          const done = arguments[0], el = id => document.getElementById(id)
+          const output = el('summary'), start = el('start')
+          el('observer').selectedIndex = MODE
+          el('depth').value = 'LIMIT'
+          let updates = 0, visible = false
+          const monitor = new MutationObserver(records => {
+            for (const r of records) if (r.addedNodes[0]?.textContent.startsWith('Analytic')) updates++
+          })
+          monitor.observe(output,{childList:true})
+          start.click()
+          const timer = setInterval(() => {
+            if (start.disabled) {
+              if (!visible) {
+                const r = el('route').getBoundingClientRect()
+                visible = r.height>=100 && Math.abs(r.width/r.height-1.6)<.01
+              }
+              return
+            }
+            clearInterval(timer)
+            monitor.disconnect()
+            if (!output.dataset.report) return done(output.textContent)
+            const report = JSON.parse(output.dataset.report)
+            if (!visible || report.updates!==updates || el('save').hidden || !el('save').href.startsWith('blob:') ||
+                document.documentElement.scrollHeight>innerHeight || document.documentElement.scrollWidth>innerWidth ||
+                performance.getEntriesByType('resource').length) return done(false)
+            done(report)
+          },100)
+        '''.replace('MODE',str(mode)).replace('LIMIT',str(limit)))
+        if isinstance(result, str) and result.startswith(('Hidden', 'Walk timed out', 'WebGPU', 'Callback budget')):
+            raise ValueError('Rhythm interrupted: '+result.split(' · ')[0])
+        if not is_record(result) or result.get('study') != 'frea-rhythm-v1':
+            raise ValueError('Invalid local rhythm report or layout')
+        name = ('Full','4 Hz','Quiet')[mode]
+        require(result.get('mode') == name and result.get('limit') == limit and result.get('views') == 360, 'Wrong rhythm case')
+        z = result.get('final_z')
+        require(isinstance(z, (float,int)) and abs(z+2.2)<1e-6, 'Route diverged')
+        callbacks, draws = result.get('callbacks'), result.get('submissions')
+        blocked, peak, updates = result.get('blocked'), result.get('peak'), result.get('updates')
+        if not is_record(callbacks) or not is_record(draws) or not isinstance(blocked,int) or not isinstance(peak,int) or not isinstance(updates,int):
+            raise ValueError('Missing rhythm counters')
+        require(1 <= peak <= limit and 0 <= blocked <= 7640 and callbacks.get('count') == 359+blocked and draws.get('count') == 359, 'Rhythm accounting')
+        require((updates==360, 0<updates<360, updates==0)[mode], 'Diagnostic cadence mismatch')
+        trace = result.get('trace')
+        if not is_list(trace) or len(trace)>13 or not all(is_list(r) and len(r)==11 for r in trace):
+            raise ValueError('Invalid hitch trace')
+        require(bool(trace) == (result.get('trigger') != -1), 'Missing hitch trace')
+        def stats(row: dict[str, object]) -> list[object]:
+            return [row.get(k) for k in ['p50','p95','p99','max','over25','over50','recovered']]
+        print('Rhythm',name,limit,'updates, peak, blocked',updates,peak,blocked,'callbacks',stats(callbacks),'draws',stats(draws),flush=True)
+        if '--samples' in sys.argv:
+            print('Hitch window',trace)
+
+
+def offline_crossing(session: BrowserSession) -> None:
+    session.get((ROOT / 'build/crossing.html').as_uri())
+    session.set_window_size(830, 560)
+    result: object = session.execute_async_script('''
+      const done = arguments[0], el = id => document.getElementById(id)
+      const run = el('run'), save = el('save'), report = el('report')
+      const wait = async () => {
+        const until = performance.now()+50000
+        while (run.disabled) {
+          if (performance.now()>until) throw new Error('timeout')
+          await new Promise(resolve => setTimeout(resolve,50))
+        }
+      }
+      async function test() {
+        if (!save.hidden || report.value) return false
+        run.click()
+        el('cancel').click()
+        await wait()
+        if (!save.hidden || report.value || !el('progress').textContent.startsWith('Cancelled')) return false
+        run.click()
+        await wait()
+        if (save.hidden || !save.href.startsWith('blob:') || document.documentElement.scrollHeight>innerHeight ||
+            document.documentElement.scrollWidth>innerWidth || performance.getEntriesByType('resource').length) return false
+        const data = JSON.parse(report.value)
+        const samples = (rows,width) => rows.length===8 && rows.every(row => row.length===width && row.every(v=>Number.isFinite(v) && v>=0))
+        return data.study==='frea-crossing-v1' && data.preference==='high-performance' &&
+          data.visible_counts.length===2 && data.visible_counts.every(n=>n>0 && n<=1000) &&
+          data.upload_bytes.join() === '0,32000,320000,3200000' && samples(data.upload_samples,16) &&
+          samples(data.strategy_samples,6) && data.strategy_samples.every(row=>row[0]<=row[1] && row[2]<=row[3] && row[4]<=row[5])
+      }
+      test().then(done,()=>done(false))
+    ''')
+    require(result is True, 'Offline GPU comparison failed')
+    print('Portable comparison passed: cancellation, recovery, local JSON and no resource requests')
 
 
 def offline_cavern(session: BrowserSession) -> None:
@@ -174,7 +462,7 @@ def offline_cavern(session: BrowserSession) -> None:
           const done = arguments[0], limit = performance.now() + 12000
           function check() {
             if (performance.now() > limit) return done(false)
-            if (document.getElementById('status').textContent.includes('path POSITION'))
+            if (document.getElementById('cave').walkState?.drawn.toFixed(1) === 'POSITION')
               return requestAnimationFrame(() => requestAnimationFrame(() => done(true)))
             requestAnimationFrame(check)
           }
@@ -206,6 +494,70 @@ def offline_cavern(session: BrowserSession) -> None:
     print('Standalone cavern canvas visible at entrance and after walking')
 
 
+def cavern_research(session: BrowserSession) -> None:
+    result: object = session.execute_async_script('''
+      const done = arguments[0]
+      let stage = 'setup'
+      const hidden = () => {
+        if (document.hidden) finish({failure:'Automation hidden during '+stage})
+      }
+      const timer = setTimeout(() => finish({failure:'Research stalled at '+stage}),55000)
+      function finish(result) {
+        clearTimeout(timer)
+        document.removeEventListener('visibilitychange',hidden)
+        done(result)
+      }
+      document.addEventListener('visibilitychange',hidden)
+      if (document.hidden) return hidden()
+      window.cavern_research(name => { stage = name }).then(finish, e => finish({failure:e.message}))
+    ''')
+    if not is_record(result):
+        raise ValueError('Malformed research result')
+    reason = result.get('failure')
+    if isinstance(reason, str) and re.fullmatch(r'[a-zA-Z0-9 ,:]{1,80}', reason):
+        raise ValueError(reason)
+    for key, count, widths in [('clocks', 8, (5, 6)), ('rows', 8, (6,)), ('features', 6, (11,)), ('pipeline', 10, (6,)),
+                                   ('bursts', 12, (4,)), ('jewels', 8, (2,)), ('crossing', 8, (16,))]:
+        rows = result.get(key)
+        if not is_list(rows) or len(rows) != count:
+            raise ValueError('Missing research samples')
+        numbers: list[list[float]] = []
+        for row in rows:
+            if not is_list(row) or len(row) not in widths or (numbers and len(row) != len(numbers[0])):
+                raise ValueError('Invalid research row')
+            numbers.append([timing(v, 829440 if key == 'features' else 5000, 'Invalid research value') for v in row])
+        if key == 'features':
+            print('ID and highlight controls', numbers)
+            continue
+        if key == 'pipeline':
+            for limit, row in zip((1, 2, 3, 4, 8, 8, 4, 3, 2, 1), numbers):
+                require(row[0] == limit and 1 <= row[1] <= limit, 'Invalid submission bound')
+            print('Limit, peak, mean submit gap, worst input wait, mean callback gap ms, blocked callbacks',
+                  [[round(n, 2) for n in row] for row in numbers])
+            continue
+        if key == 'bursts':
+            for limit, row in zip((1, 2, 3, 4, 8, 16, 16, 8, 4, 3, 2, 1), numbers):
+                require(row[0] == limit and abs(row[3]*limit-row[1]-row[2]) < .001, 'Invalid burst accounting')
+            print('Burst size, submit, drain, amortized ms', [[round(n, 3) for n in row] for row in numbers])
+            continue
+        if key == 'clocks' and len(numbers[0]) == 5:
+            print('GPU timestamps unavailable')
+        print(key, 'median ms', [round(statistics.median(col), 4) for col in zip(*numbers)],
+              'zeros', [col.count(0) for col in zip(*numbers)])
+        if '--samples' in sys.argv:
+            print(numbers)
+    require(result.get('replay') == [0, 8, 2, 4], 'Missing temporal replay evidence')
+    print('Replay: 0 / 8 / 2 draws with four ordered events')
+    differences = result.get('differences')
+    if not is_list(differences) or len(differences) != 3 or not all(type(v) is int and 0 <= v <= bound for v, bound in zip(differences, (12441600, 4147200, 255))):
+        raise ValueError('Invalid facet differences')
+    print('Two reused corners: changed channels, IDs, maximum delta', differences)
+    counts = result.get('counts')
+    if not is_list(counts) or len(counts) != 2 or not all(type(n) is int and 0 < n <= 1000 for n in counts):
+        raise ValueError('Invalid wide coverage')
+    print('Visible of 1000', counts)
+
+
 def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[int]]]) -> None:
     capabilities = session.capabilities
     if not is_record(capabilities) or not isinstance(version := capabilities.get('browserVersion'), str):
@@ -214,6 +566,22 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
     session.set_page_load_timeout(20)
     session.set_script_timeout(60)
     session.get(url)
+    if '--cavern' in sys.argv:
+        # Measure cadence before the long readback suite. Reloading alone after
+        # that suite did not restore the clock trial in Firefox 162.
+        session.switch_to.window(session.current_window_handle)
+        visible: object = session.execute_async_script('''
+          const done = arguments[0]
+          if (!document.hidden) return done(true)
+          const timer = setTimeout(() => done(false), 4000)
+          document.addEventListener('visibilitychange', () => {
+            clearTimeout(timer)
+            done(!document.hidden)
+          }, {once:true})
+        ''')
+        require(visible is True, 'Cavern automation window hidden, keep it visible for pacing checks')
+        cavern_research(session)
+        session.get(url)
     handful = '--handful' in sys.argv
     area = '--area' in sys.argv
     measure = area or handful or '--compare' in sys.argv
@@ -241,6 +609,27 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
         raise ValueError('Invalid cavern results')
     cave_ms = timing(cave[0], 30000, 'Cavern exceeded 30 s watchdog')
     print(f'Cavern lifecycle {cave_ms:.1f} ms, visible/submitted {cave[1]}/{cave[2]}, skipped over five poses {cave[3]}')
+    walk = result.get('walk')
+    if not is_list(walk) or len(walk) != 4:
+        raise ValueError('Missing measured walk')
+    for label, series in zip(('original', 'fine', 'George', 'fine selected'), walk):
+        if not is_list(series) or len(series) != 12:
+            raise ValueError('Invalid walk length')
+        if label == 'fine selected':
+            require(all(type(v) is int and v in (0, 1) for v in series), 'Invalid grain choice')
+            print(label, series)
+        else:
+            values = [timing(v, 5000, 'Walk exceeded 5 s') for v in series]
+            print(label, 'median completion ms', round(statistics.median(values), 3), 'zeros', values.count(0))
+            if '--samples' in sys.argv or label == 'George':
+                print([round(v, 3) for v in values])
+    control = result.get('control')
+    if not is_list(control) or len(control) not in (0, 2):
+        raise ValueError('Invalid drained queue check')
+    if control:
+        idle = timing(control[0], 5000, 'Invalid control latency')
+        require(control[1] in (0, 1) and (0 < idle < 20 or control[1] == 1), 'Unsuitable clock accepted')
+        print('Drained queue ms, fine retained', round(idle, 3), control[1])
     mismatches = result.get('formula')
     if not is_list(mismatches) or len(mismatches) != 2 or not all(type(v) is int and 0 <= v <= 4147200 for v in mismatches):
         raise ValueError('Invalid reconstruction comparison')
@@ -393,36 +782,113 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
         require(fit is True, 'Cavern does not fit resized viewport')
     walked: object = session.execute_async_script('''
       const done = arguments[0], el = id => document.getElementById(id)
-      const until = performance.now() + 12000
-      function wait(test,next) {
-        if (performance.now() > until) return done(false)
-        if (!test()) return requestAnimationFrame(() => wait(test,next))
-        next()
+      const canvas = el('cave'), state = () => canvas.walkState
+      const wait = async () => {
+        const until = performance.now()+12000
+        while (!state()?.ready || state().pending) {
+          if (performance.now()>until) throw new Error('busy')
+          await new Promise(requestAnimationFrame)
+        }
       }
-      const report = () => el('status').textContent
-      wait(() => report().includes('path -2.2'), () => {
+      const select = (id,value) => {
+        el(id).value = value
+        el(id).dispatchEvent(new Event('change'))
+      }
+      async function run() {
+        await wait()
+        if (state().drawn !== -2.2 || el('status').textContent || state().grain) return false
         el('forward').click()
-        wait(() => report().includes('path -1.9'), () => {
-          if (!report().includes('0 rebuilt')) return done(false)
-          el('inspect').click()
-          wait(() => el('counts').textContent.includes('visible of'), () => {
-            const old = el('counts').textContent
-            el('next').click()
-            if (old === el('counts').textContent || document.documentElement.scrollHeight > innerHeight) return done(false)
-            el('detail').value = '6'
-            el('detail').dispatchEvent(new Event('change'))
-            wait(() => report().includes('4 rebuilt'), () => {
-              if (el('counts').textContent) return done(false)
-              el('inspect').click()
-              el('home').click()
-              wait(() => report().includes('path -2.2') && !el('inspect').disabled,
-                () => done(!el('counts').textContent && el('detail').value === '18'))
-            })
-          })
-        })
-      })
+        await wait()
+        if (state().drawn.toFixed(1)!=='-1.9' || state().rebuilt) return false
+        const ids = await canvas.inspectView()
+        if (ids.visible.length<2 || ids.visible.length>ids.submitted ||
+            !ids.visible.every(({id,cut,pixels},i) => pixels>0 && cut===(id-1)%4+1 && id>(ids.visible[i-1]?.id ?? 0))) return false
+        select('detail','6')
+        await wait()
+        if (state().rebuilt!==4) return false
+        const stale = canvas.inspectView()
+        el('home').click()
+        if (await stale) return false
+        await wait()
+        if (state().drawn!==-2.2 || el('detail').value!=='18') return false
+        select('grain','George')
+        await wait()
+        if (!state().george || !state().grain || state().queue<0 || !(await canvas.inspectView()).visible.length) return false
+        select('grain','Fine')
+        await wait()
+        if (state().george || !state().grain) return false
+        select('grain','George')
+        el('forward').click()
+        await wait()
+        if (state().drawn.toFixed(1)!=='-1.9') return false
+        el('home').click()
+        await wait()
+        return !state().george && !state().grain && state().drawn===-2.2 && !el('status').textContent &&
+          document.documentElement.scrollHeight<=innerHeight && document.documentElement.scrollWidth<=innerWidth
+      }
+      run().then(done,()=>done(false))
     ''')
-    require(walked is True, 'Cavern controls failed')
+    require(walked is True, 'Cavern controls, inspection or George failed')
+    paced: object = session.execute_async_script('''
+      const done = arguments[0], el = id => document.getElementById(id)
+      const select = (id,value) => {
+        el(id).value = String(value)
+        el(id).dispatchEvent(new Event('change'))
+      }
+      const key = (type,key) => el('cave').dispatchEvent(new KeyboardEvent(type,{key}))
+      const state = () => el('cave').walkState, path = () => state().drawn
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+      const wait = async test => {
+        const until = performance.now()+4000
+        while (!test()) {
+          if (performance.now()>until) throw new Error('pacing')
+          await frame()
+        }
+      }
+      async function run() {
+        if (el('limit').value !== 'Auto') return false
+        select('grain','George')
+        for (const n of [2,3,4,8,1]) {
+          select('limit',n)
+          key('keydown','w')
+          const before = path()
+          await wait(() => path()>before+.1)
+          key('keyup','w')
+          key('keydown','s')
+          const far = path()
+          await wait(() => path()<far-.1)
+          key('keyup','s')
+          await wait(() => state().ready && !state().pending)
+          if (!state().grain || !state().george || state().capacity!==n || state().peak>n) return false
+          const stopped = path()
+          for (let i=0;i<4;i++) await frame()
+          if (path()!==stopped || document.documentElement.scrollHeight>innerHeight) return false
+        }
+        select('limit','Auto')
+        const changes = [], initial = path()
+        key('keydown','w')
+        for (let i=0;i<96;i++) {
+          await frame()
+          if (changes.at(-1)!==state().capacity) changes.push(state().capacity)
+        }
+        key('keyup','w')
+        await wait(() => state().ready && !state().pending)
+        if (!state().grain || !state().george || document.documentElement.scrollHeight>innerHeight) return false
+        const stopped = path()
+        for (let i=0;i<6;i++) await frame()
+        if (path()!==stopped || stopped<=initial || !changes.length) return false
+        select('limit',8)
+        key('keydown','w')
+        await frame()
+        el('home').click()
+        await wait(() => path()===-2.2 && state().ready)
+        return el('limit').value==='Auto' && !state().george && !state().grain && changes
+      }
+      run().then(done,()=>done(false))
+    ''')
+    if not is_list(paced) or not 1 <= len(paced) <= 6 or not all(type(v) is int and 1 <= v <= 3 for v in paced):
+        raise ValueError('Live submission controls failed')
+    print('Auto observed limits across 96 motion callbacks:', paced)
     flight: object = session.execute_async_script('''
       const done = arguments[0], el = id => document.getElementById(id)
       el('mode').selectedIndex = 1
@@ -432,7 +898,7 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
       const until = performance.now()+5000
       function moved() {
         if (performance.now() > until) return done(false)
-        if (el('status').textContent.includes('path -2.2')) return requestAnimationFrame(moved)
+        if (el('cave').walkState.drawn===-2.2) return requestAnimationFrame(moved)
         for (const key of keys) el('cave').dispatchEvent(new KeyboardEvent('keyup',{key}))
         el('home').click()
         done(el('mode').selectedIndex === 0 && document.documentElement.scrollHeight <= innerHeight)
@@ -442,6 +908,12 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
     require(flight is True, 'Free camera or keyboard failed')
     session.set_window_size(1200, 860)
     offline_cavern(session)
+    if '--rhythm' in sys.argv:
+        presentation(session)
+        live_observers(session, url)
+        rhythm(session)
+    if '--cavern' in sys.argv:
+        offline_crossing(session)
     print(f'PASS: 16 records, 9 compute + draw checks; median {statistics.median(samples):.2f} ms,',
           f'max {max(samples):.2f} ms', flush=True)
 
@@ -458,8 +930,24 @@ def main() -> None:
         try:
             for name in ['Chrome', 'Firefox', 'Safari']:
                 try:
-                    with launch(name) as session:
-                        verify(session, name, f'http://127.0.0.1:{server.server_port}{prefix}', oracle)
+                    fresh = name == 'Safari' and safari_guard('before') == 'closed'
+                    owner = ''
+                    try:
+                        with launch(name) as session:
+                            if fresh:
+                                owner = safari_guard('capture')
+                                if not re.fullmatch(r'[0-9]+:[0-9]+[.][0-9]+', owner):
+                                    failed.append('Safari ownership unconfirmed')
+                            verify(session, name, f'http://127.0.0.1:{server.server_port}{prefix}', oracle)
+                    finally:
+                        if name == 'Safari':
+                            if fresh and re.fullmatch(r'[0-9]+:[0-9]+[.][0-9]+', owner):
+                                state = safari_guard(owner)
+                                print('Safari automation cleanup:', state)
+                                if state != 'closed':
+                                    failed.append('Safari cleanup')
+                            else:
+                                print('Safari app left alone: prior launch or ownership unconfirmed')
                 except (OSError, ValueError, WebDriverException) as error:
                     failed.append(name)
                     print(name, str(error) if isinstance(error, ValueError) else type(error).__name__)

@@ -1,8 +1,9 @@
 // Frea crystal study · Mira (ChatGPT) for Bryan Maynard.
+import { Recorder } from './recorder'
 import { Cuts, crystal_layout, crystal_source, family_view } from './gallery'
 import cavern from '@/Athenaeum/shaders/Cavern.wgsl'
 
-export const entrance = () => ({ x: 0, z: -2.2, yaw: 0, sides: 18, pitch: -Math.atan(.1), height: 1.32, flying: false })
+export const entrance = () => ({ x: 0, z: -2.2, yaw: 0, sides: 18, pitch: -Math.atan(.1), height: 1.32, flying: false, grain: false })
 export type Camera = ReturnType<typeof entrance>
 export const population = 60
 const clamp = (x: number, low: number, high: number) => Math.max(low, Math.min(x,high))
@@ -70,7 +71,7 @@ export class Cavern {
   private readonly depth: GPUTexture
   private readonly values = new Float32Array(8)
   private readonly origins: Float32Array<ArrayBuffer>
-  private readonly indices = new Uint32Array(population)
+  private readonly indices: Uint32Array<ArrayBuffer>
   private readonly resident?: GPUBuffer
   private readonly commands?: GPUBuffer
   private readonly choose?: GPUComputePipeline
@@ -78,12 +79,16 @@ export class Cavern {
   private readonly formula?: GPUComputePipeline
   private readonly output?: GPUBindGroup
 
-  private readonly packed = new Float32Array(population * 8)
+  private readonly packed: Float32Array<ArrayBuffer>
   private readonly counts = new Uint32Array(4)
   private disposed = false
 
-  constructor(private device: GPUDevice, private format: GPUTextureFormat, private strategy: 'pack' | 'index' | 'gpu' | 'regenerate' | 'formula' = 'pack') {
-    this.origins = strategy === 'regenerate' ? new Float32Array(beds.length) : beds
+  constructor(private device: GPUDevice, private format: GPUTextureFormat, private strategy: 'pack' | 'index' | 'gpu' | 'regenerate' | 'formula' = 'pack', fixture?: Float32Array<ArrayBuffer>) {
+    if (fixture && (fixture.length !== 8000 || strategy === 'formula' || strategy === 'regenerate'))
+      throw new Error('Invalid cavern population')
+    this.origins = fixture ?? (strategy === 'regenerate' ? new Float32Array(beds.length) : beds)
+    this.indices = new Uint32Array(this.origins.length/8)
+    this.packed = new Float32Array(this.origins.length)
     const indexed = strategy === 'index' || strategy === 'gpu' || strategy === 'formula'
     const module = device.createShaderModule({ code: crystal_source + '\n' + cavern })
     this.cuts = new Cuts(device,module)
@@ -91,11 +96,11 @@ export class Cavern {
     this.instances = device.createBuffer({ size: indexed ? this.indices.byteLength : this.packed.byteLength,
       usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST | GPUBufferUsage.STORAGE })
     if (indexed) {
-      this.resident = device.createBuffer({ size: beds.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST })
+      this.resident = device.createBuffer({ size: this.origins.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST })
       if (strategy === 'formula') {
         this.formula = device.createComputePipeline({ layout:'auto', compute:{ module,entryPoint:'reconstruct' } })
         this.output = device.createBindGroup({ layout:this.formula.getBindGroupLayout(0),entries:[{ binding:7,resource:{ buffer:this.resident } }] })
-      } else device.queue.writeBuffer(this.resident,0,beds)
+      } else device.queue.writeBuffer(this.resident,0,this.origins)
     }
     this.depth = device.createTexture({ size: [1152,720], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT })
     const pipeline = (entryPoint: string, fragment: string, buffers: GPUVertexBufferLayout[]) =>
@@ -121,20 +126,21 @@ export class Cavern {
     }
   }
 
-  draw(target: GPUTexture, camera: Camera, inspect = false, cull = true) {
+  draw(target: GPUTexture, camera: Camera, inspect = false, cull = true, timestampWrites?: GPURenderPassTimestampWrites, corners?: GPUBuffer, timing?: Float64Array) {
     if (this.disposed) throw new Error('Cavern disposed')
     const { x,z,yaw,sides } = camera
     const { pitch, height } = camera
-    if (![x,z,yaw,pitch,height].every(Number.isFinite) || Math.abs(x) > 2.55 || z < -4.4 || z > 18.4 ||
+    if (typeof camera.grain !== 'boolean' || ![x,z,yaw,pitch,height].every(Number.isFinite) || Math.abs(x) > 2.55 || z < -4.4 || z > 18.4 ||
         Math.abs(pitch) > 1.4 || height < .2 || height > 3.6 || Math.abs(yaw) > 2*Math.PI || ![6,12,18].includes(sides))
       throw new Error('Invalid cavern view')
     if (target.width !== 1152 || target.height !== 720 || target.format !== this.format) throw new Error('Invalid cavern target')
+    if (corners && (this.commands || sides !== 18 || corners.size !== 972)) throw new Error('Invalid facet indices')
     if (this.choose && !cull) throw new Error('Use packed reference for exhaustive drawing')
     const sin = Math.sin(yaw), cos = Math.cos(yaw)
     const encoder = this.device.createCommandEncoder()
     const cuts = this.cuts.prepare(encoder,{ ...family_view(), sides })
     const c = Math.cos(pitch), s = Math.sin(pitch)
-    this.values.set([x,z,yaw,Number(inspect),height,c,s])
+    this.values.set([x,z,yaw,inspect && this.indices.length > 255 ? 2 : Number(inspect),height,c,s,Number(camera.grain)])
     this.device.queue.writeBuffer(this.camera,0,this.values)
     let submitted = 0
     this.counts.fill(0)
@@ -168,7 +174,7 @@ export class Cavern {
     }
     const bytes = submitted*(this.resident ? 4 : 32)
     if (submitted) this.device.queue.writeBuffer(this.instances,0,this.resident ? this.indices : this.packed,0,bytes/4)
-    const pass = encoder.beginRenderPass({ colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store' }],
+    const pass = encoder.beginRenderPass({ timestampWrites, colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store' }],
       depthStencilAttachment: { view: this.depth.createView(), depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'discard' } })
     pass.setPipeline(this.room)
     pass.setBindGroup(0,this.rock)
@@ -176,24 +182,32 @@ export class Cavern {
     pass.setPipeline(this.stone)
     pass.setBindGroup(0,this.facets)
     pass.setVertexBuffer(1,this.instances)
+    if (corners) pass.setIndexBuffer(corners,'uint16')
     let first = 0
     for (let i = 0; i < 4; i++) {
       if (this.commands) {
         pass.setVertexBuffer(0,this.cuts.mesh(i))
-        pass.setVertexBuffer(1,this.instances,i*15*4,15*4)
+        const family_bytes = this.indices.byteLength/4
+        pass.setVertexBuffer(1,this.instances,i*family_bytes,family_bytes)
         pass.drawIndirect(this.commands,i*16)
         continue
       }
       if (!this.counts[i]) continue
       pass.setVertexBuffer(0,this.cuts.mesh(i))
-      pass.draw(sides*27,this.counts[i],0,first)
+      if (corners) pass.drawIndexed(sides*27,this.counts[i],0,0,first)
+      else pass.draw(sides*27,this.counts[i],0,first)
       first += this.counts[i]
     }
     pass.end()
-    this.device.queue.submit([encoder.finish()])
+    const commands = encoder.finish()
+    if (timing) timing[0] = performance.now()
+    this.device.queue.submit([commands])
+    if (timing) timing[1] = performance.now()
 
     return { submitted: this.commands ? null : submitted, rebuilt: cuts.rebuilt, uploaded: 32 + cuts.uploaded + bytes }
   }
+
+  get population_size() { return this.indices.length }
 
   dispose() {
     if (this.disposed) return
@@ -208,21 +222,23 @@ export class Cavern {
 }
 
 // Alpha stores the winning instance only in a separate, explicitly requested pass.
-export async function snapshot(device: GPUDevice, scene: Cavern, camera: Camera, cull = true) {
+export async function snapshot(device: GPUDevice, scene: Cavern, camera: Camera, cull = true, corners?: GPUBuffer) {
   const texture = device.createTexture({ size: [1152,720], format: navigator.gpu.getPreferredCanvasFormat(),
     usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC })
   const buffer = device.createBuffer({ size: 1152*720*4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST })
   try {
-    const result = scene.draw(texture,camera,true,cull)
+    const result = scene.draw(texture,camera,true,cull,undefined,corners)
     const encoder = device.createCommandEncoder()
     encoder.copyTextureToBuffer({ texture },{ buffer, bytesPerRow: 4608 },[1152,720])
     device.queue.submit([encoder.finish()])
     await buffer.mapAsync(GPUMapMode.READ)
     const pixels = new Uint8ClampedArray(buffer.getMappedRange()).slice()
-    const coverage = new Uint32Array(population+1)
+    const wide = scene.population_size > 255
+    const coverage = new Uint32Array(scene.population_size+1)
     for (let i = 3; i < pixels.length; i += 4) {
-      if (pixels[i] > population) throw new Error('Invalid cavern ID')
-      coverage[pixels[i]]++
+      const id = pixels[i]+(wide && pixels[i] ? 255*pixels[i-2] : 0)
+      if (id > scene.population_size) throw new Error('Invalid cavern ID')
+      coverage[id]++
     }
     return { ...result, coverage, pixels }
   } finally {
@@ -231,11 +247,188 @@ export async function snapshot(device: GPUDevice, scene: Cavern, camera: Camera,
   }
 }
 
+// Experimental queue-completion budget, not a frame-rate guarantee.
+export class George {
+  fine = true
+  private streak = 0
+  private cooldown = 0
+  private baseline = 0
+  private readonly samples = new Float64Array(5)
+  outcome = ''
+  get needs_control() { return this.outcome === 'checking queue' }
+
+  // Only sample an already drained queue, never subtract unrelated clocks.
+  control(ms: number, visible = false) {
+    if (!this.needs_control) return
+    const valid = Number.isFinite(ms) && ms > 0
+    if (!valid || ms >= 20 || ms >= .5*this.baseline) {
+      this.baseline = 0
+      this.cooldown = 4
+      this.outcome = valid ? 'slow empty queue' : 'uncertain queue'
+      return
+    }
+    if (visible) {
+      this.baseline = 0
+      this.cooldown = 4
+      this.outcome = 'compare offscreen'
+      return
+    }
+    this.fine = false
+    this.outcome = 'testing'
+  }
+
+  observe(ms: number) {
+    if (this.needs_control) return
+    const valid = Number.isFinite(ms) && ms > 0
+    if (this.baseline) {
+      if (valid) {
+        this.samples[this.streak++] = ms
+        if (this.streak < 5) return
+      }
+      const helped = valid && this.samples.sort()[2] <= .8*this.baseline
+      this.fine = !helped
+      this.outcome = helped ? 'faster sample' : valid ? 'no clear gain' : 'inconclusive'
+      this.baseline = this.streak = 0
+      this.cooldown = 4
+      return
+    }
+    if (!valid || this.cooldown) {
+      this.streak = 0
+      if (valid) this.cooldown--
+      return
+    }
+    // After a failed trial, require sustained headroom before rearming.
+    if (!this.fine || this.outcome) {
+      this.streak = ms < 12 ? this.streak+1 : 0
+      if (this.streak === 6) {
+        this.fine = true
+        this.outcome = ''
+        this.streak = 0
+        this.cooldown = 4
+      }
+      return
+    }
+    if (ms <= 20) { this.streak = 0; return }
+    this.samples[this.streak++] = ms
+    if (this.streak === 3) {
+      this.baseline = this.samples.subarray(0,3).sort()[1]
+      this.streak = 0
+      this.outcome = 'checking queue'
+    }
+  }
+}
+
+// Host experiment: count display opportunities, not key-repeat events or GPU ticks.
+export class Pacer {
+  private consecutive = 0
+  private overlaps = 0
+  private startup = true
+  private testing = false
+  probe_ms?: number
+  trial?: {at:number,overlaps:number,retained?:boolean}
+
+  constructor(private initial = 24, readonly strategy = 'auto') {
+    if (strategy === 'two') this.try_overlap(0)
+  }
+
+  entrance(ms: number) {
+    if (this.strategy !== 'probe' || this.turns || !this.startup || this.probe_ms !== undefined || !Number.isFinite(ms) || ms < 0) return
+    this.probe_ms = ms
+    if (ms > 25) this.try_overlap(0)
+  }
+
+  private try_overlap(at: number) {
+    this.testing = true
+    this.startup = false
+    this.trial = {at,overlaps:0}
+    this.limit = 2
+    this.revision++
+    this.turns = this.blocked = this.worst_wait = this.drain = this.samples = 0
+  }
+
+  interrupt() { this.consecutive = 0 }
+  limit = 1
+  worst = 0
+  decision?: {window:number,from:number,blocked_before:number,blocked_after:number,wait_before:number,wait_after:number,
+    drain_before:number,drain_after:number,retained:boolean}
+  private turns = 0
+  private blocked = 0
+  private worst_wait = 0
+  private drain = 0
+  private samples = 0
+  private cooldown = 0
+  private baseline?: { blocked: number, wait: number, drain: number }
+  private quiet = 0
+  revision = 0
+
+  complete(ms: number, revision: number) {
+    if (revision !== this.revision || !Number.isFinite(ms) || ms <= 0) return
+    this.drain += ms
+    this.samples++
+  }
+
+  opportunity(full: boolean, wait: number, pending = 0) {
+    if (!Number.isFinite(wait) || wait < 0) return
+    if (full) this.blocked++
+    this.worst_wait = Math.max(this.worst_wait,wait)
+    this.worst = Math.max(this.worst,wait)
+    this.consecutive = full ? this.consecutive+1 : 0
+    if (this.startup && this.strategy === 'early' && this.consecutive === 3) {
+      this.try_overlap(this.turns+1)
+      return
+    }
+    if (this.testing && pending === 1) this.overlaps++
+    if (++this.turns < this.initial) return
+    this.startup = false
+    const drain = this.samples ? this.drain/this.samples : 0
+    const before = this.limit
+    if (this.testing && this.trial) {
+      // A provisional second slot must actually carry fresh work. This is
+      // evidence of use, not a counterfactual measurement of improvement.
+      const keep = this.overlaps >= 3 && this.blocked === 0 && drain > 0 && drain <= 40
+      this.trial.overlaps = this.overlaps
+      this.trial.retained = keep
+      if (!keep) this.limit = 1
+      this.testing = false
+      this.cooldown = keep ? 1 : 0
+    } else if (this.baseline) {
+      const prior = this.baseline
+      const helped = drain > 0 && this.blocked < prior.blocked && this.worst_wait <= prior.wait && drain <= prior.drain*1.25+2
+      this.decision = {window:this.initial,from:this.limit-1,blocked_before:prior.blocked,blocked_after:this.blocked,
+        wait_before:prior.wait,wait_after:this.worst_wait,drain_before:prior.drain,drain_after:drain,retained:helped}
+      if (!helped) this.limit--
+      this.baseline = undefined
+      this.cooldown = helped ? 1 : 3
+    } else if (this.cooldown) this.cooldown--
+    else if (this.limit > 1 && this.blocked === 0 && drain > 40) {
+      if (++this.quiet === 3) {
+        this.limit--
+        this.cooldown = 2
+      }
+    } else {
+      this.quiet = 0
+      if (this.limit < 3 && this.blocked >= 3 && drain > 0) {
+        this.baseline = {blocked:this.blocked,wait:this.worst_wait,drain}
+        this.limit++
+      }
+    }
+    // Compare equal windows, then use the longer steady-state interval.
+    if (!this.baseline) this.initial = 24
+    if (before !== this.limit) {
+      this.revision++
+      this.quiet = 0
+    }
+    this.turns = this.blocked = this.worst_wait = this.drain = this.samples = 0
+  }
+}
+
+export function draw_status(camera: Camera, submitted: number, rebuilt: number, uploaded: number) {
+  return `Analytic · 4 shared cuts · ${rebuilt} rebuilt · ${submitted} of 60 submitted · ${(population-submitted)*camera.sides*9} triangles skipped · ${uploaded} B uploaded · path ${camera.z.toFixed(1)}`
+}
+
 async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement) {
   const detail = document.querySelector('#detail')
-  const inspect = document.querySelector('#inspect')
-  const counts = document.querySelector('#counts')
-  if (!(detail instanceof HTMLSelectElement && inspect instanceof HTMLButtonElement && counts)) throw new Error('Missing cavern controls')
+  if (!(detail instanceof HTMLSelectElement)) throw new Error('Missing cavern controls')
   status.textContent = 'Starting WebGPU: requesting an adapter…'
   const context = canvas.getContext('webgpu')
   const adapter = await navigator.gpu?.requestAdapter()
@@ -269,31 +462,65 @@ async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement) {
     context.configure({ device,format })
     scene = new Cavern(device,format)
     const mode = document.querySelector('#mode'), speed = document.querySelector('#speed')
-    const results = document.querySelector('#results')
-    if (!(mode instanceof HTMLSelectElement && speed instanceof HTMLSelectElement && results instanceof HTMLElement)) throw new Error('Missing camera controls')
+    const grain = document.querySelector('#grain')
+    if (!(mode instanceof HTMLSelectElement && speed instanceof HTMLSelectElement && grain instanceof HTMLSelectElement)) throw new Error('Missing camera controls')
+    const limit = document.querySelector('#limit')
+    if (!(limit instanceof HTMLSelectElement)) throw new Error('Missing submission limit')
     const held = new Set<string>()
-    const axis = (a: string,b: string) => Number(held.has(a))-Number(held.has(b))
-    let last = 0, inspecting = false, busy = false, dirty = false
-    let page = 0, summary = ''
-    const lines: string[] = []
-    const show = (delta: number) => {
-      page = clamp(page+delta,0,Math.max(0,lines.length-1))
-      counts.textContent = `${summary} · ${lines[page] ?? 'No visible stones'}`
-      results.hidden = false
+    let capacity = 1, pending = 0, peak = 0, checking = false
+    let epoch = 0
+    let pacer: Pacer | undefined, waiting_since: number | undefined
+    const observer = location.hash.slice(1)
+    const strategy = ['early','two','probe','baseline'].includes(observer) ? observer : 'auto'
+    const timing = new Float64Array(2)
+    let record: Recorder | undefined
+    let views = 0, panel = -Infinity, ready = false, drawn = NaN, rebuilt = 0, queue = -1
+    const report = () => ({observer:['full','4hz','baseline','off'].includes(observer) ? observer : 'quiet',
+      strategy:pacer?.strategy,probe_ms:pacer?.probe_ms,trial:pacer?.trial && {...pacer.trial},
+      study:'frea-walk-v1',policy:limit.value,capacity,peak,views,worst_wait_ms:pacer?.worst,
+      grain:grain.value,sides:camera.sides,queue_ms:queue,reason:george?.outcome || (queue<=0 ? 'unresolved' :
+        queue>20 ? 'over budget' : queue<12 ? 'headroom' : 'in range'),
+      decision:pacer?.decision && {...pacer.decision},presentation:george ? 'steady fine' : grain.value,budget:record?.budget(pacer?.worst),data:record?.report()})
+    Object.defineProperties(canvas,{
+      walkState:{get:() => ({drawn,rebuilt,capacity,pending,peak,queue,views,grain:camera.grain,george:!!george,
+        ready:ready && !lifetime.signal.aborted && !frame && !checking && !inspecting && !dirty})},
+      walkReport:{value:report}
+    })
+    let george: George | undefined
+    const restart = () => {
+      epoch++
+      peak = views = 0
+      queue = -1
+      panel = -Infinity
+      record = observer === 'off' ? undefined : new Recorder()
+      pacer = limit.value === 'Auto' ? new Pacer(strategy === 'baseline' ? 24 : 16,strategy) : undefined
+      waiting_since = undefined
+      if (pacer) capacity = pacer.limit
+      george = grain.selectedIndex === 2 ? new George() : undefined
+      request()
     }
-    document.querySelector('#prev')?.addEventListener('click', () => show(-1),options)
-    document.querySelector('#next')?.addEventListener('click', () => show(1),options)
+    const axis = (a: string,b: string) => Number(held.has(a))-Number(held.has(b))
+    let last = 0, inspecting = false, dirty = false
     const request = () => {
       revision++
-      counts.textContent = ''
-      results.hidden = true
-      if (busy) { dirty = true; return }
-      if (frame || lifetime.signal.aborted) return
-      inspect.disabled = true
+      if (lifetime.signal.aborted) return
+      if (checking || inspecting || (!pacer && pending >= capacity)) { dirty = true; return }
+      if (frame) return
       frame = requestAnimationFrame(now => {
         frame = 0
-        inspect.disabled = inspecting
-        if (!scene) return
+        if (!scene || lifetime.signal.aborted) return
+        if (checking || inspecting) { dirty = true; return }
+        const active = pacer
+        const moving = held.size > 0 && !document.hidden
+        const sample = moving ? record : undefined
+        const id = sample?.begin(now,pending,camera.z) ?? -1
+        if (!moving) record?.pause()
+        if (active && moving) {
+          waiting_since ??= now
+          active.opportunity(pending >= capacity,now-waiting_since,pending)
+          capacity = active.limit
+        }
+        if (!active && pending >= capacity) { dirty = true; return }
         try {
           if (held.size) {
             const dt = clamp((now-last)/1000,0,.06)
@@ -302,15 +529,78 @@ async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement) {
             const scale = Number(speed.value)*dt/Math.max(1,Math.hypot(f,r,u))
             walk(camera,f*scale,r*scale,axis('arrowright','arrowleft')*dt*1.8,axis('arrowup','arrowdown')*dt*1.5,u*scale)
           }
-          const result = scene.draw(context.getCurrentTexture(),camera)
+          // Advance motion even if this particular view cannot be submitted.
+          // Keep only the most recent pose and draw it once a slot returns.
+          if (pending >= capacity) {
+            if (sample && id >= 0) sample.blocked++
+            dirty = true
+            if (held.size) request()
+            return
+          }
+          dirty = false
+          waiting_since = undefined
+          const pace_revision = active?.revision
+          // A new policy object invalidates outstanding measurements, but ordinary
+          // pointer movement must not starve the policy of completion samples.
+          const trial = document.hidden ? undefined : george
+          const generation = epoch
+          // Never expose the offscreen policy's trial and rollback on a live walk.
+          camera.grain = grain.selectedIndex !== 0
+          const first = !ready
+          const target = context.getCurrentTexture()
+          const start = performance.now()
+          const result = scene.draw(target,camera,false,true,undefined,undefined,sample ? timing : undefined)
           if (result.submitted === null) throw new Error('Missing CPU count')
-          busy = true
-          void device.queue.onSubmittedWorkDone().then(() => {
-            busy = false
-            if (held.size || dirty) request()
-            dirty = false
-          },fail)
-          status.textContent = `Analytic · 4 shared cuts · ${result.rebuilt} rebuilt · ${result.submitted} of 60 submitted · ${(population-result.submitted)*camera.sides*9} triangles skipped · ${result.uploaded} B uploaded · path ${camera.z.toFixed(1)}`
+          const submitted_at = sample ? timing[1] : start
+          pending++
+          peak = Math.max(peak,pending)
+          drawn = camera.z
+          rebuilt = result.rebuilt
+          if (!ready) {
+            status.textContent = ''
+            ready = true
+          }
+          const update = observer === 'full' || (observer === '4hz' && now-panel >= 250)
+          if (update) {
+            panel = now
+            status.textContent = draw_status(camera,result.submitted,rebuilt,result.uploaded)
+          }
+          if (moving && !rebuilt) {
+            views++
+            if (sample) {
+              sample.peak = Math.max(sample.peak,pending)
+              sample.draw(id,views,camera.z,result.submitted,start,timing,update)
+            }
+          } else record?.pause()
+          void device.queue.onSubmittedWorkDone().then(async () => {
+            if (lifetime.signal.aborted) return
+            pending--
+            if (first && active && generation === epoch && !document.hidden) {
+              active.entrance(performance.now()-start)
+              capacity = active.limit
+            }
+            if (generation === epoch && !result.rebuilt && !document.hidden) {
+              const completed = performance.now()
+              queue = completed-start
+              sample?.complete(id,completed-submitted_at)
+              if (moving && active) active.complete(queue,pace_revision)
+            }
+            if (generation === epoch && trial && trial === george && !document.hidden && !result.rebuilt) {
+              const ms = performance.now()-start
+              if (!active && capacity === 1) trial.observe(ms)
+              if (trial.needs_control) {
+                checking = true
+                // An inspection can enqueue a readback behind this draw.
+                const idle = performance.now()
+                if (!inspecting) await device.queue.onSubmittedWorkDone()
+                if (lifetime.signal.aborted) return
+                trial.control(inspecting ? NaN : performance.now()-idle,true)
+                checking = false
+              }
+            }
+            if (dirty || (held.size && pending < capacity)) request()
+          }).catch(fail)
+          if (held.size && (active || pending < capacity)) request()
         } catch { fail() }
       })
     }
@@ -320,9 +610,27 @@ async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement) {
     ])
     canvas.addEventListener('keydown', event => {
       const key = event.key.toLowerCase()
-      if (event.metaKey || event.ctrlKey || event.altKey || (!directions.has(key) && !['arrowup','arrowdown','e','q'].includes(key))) return
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      if (key === 'h' || key === 'r') {
+        if (event.repeat || !record) return
+        if (key === 'h') record.mark()
+        else if (event.isTrusted) {
+          const link = document.createElement('a')
+          link.href = URL.createObjectURL(new Blob([JSON.stringify(report())],{type:'application/json'}))
+          link.download = 'frea-walk.json'
+          link.click()
+          setTimeout(() => URL.revokeObjectURL(link.href),1000)
+        }
+        return
+      }
+      if (!directions.has(key) && !['arrowup','arrowdown','e','q'].includes(key)) return
       event.preventDefault()
-      if (!held.size) last = performance.now()
+      if (!held.size) {
+        record?.pause()
+        pacer?.interrupt()
+        waiting_since = undefined
+        last = performance.now()
+      }
       held.add(key)
       request()
     },options)
@@ -350,31 +658,47 @@ async function mount(canvas: HTMLCanvasElement, status: HTMLOutputElement) {
         const delta = directions.get(key)
         if (delta) move(...delta)
       },options)
-    detail.addEventListener('change', () => { camera.sides = Number(detail.value); request() },options)
-    inspect.addEventListener('click', async () => {
-      if (!scene || inspect.disabled) return
+    limit.addEventListener('change', () => {
+      const value = Number(limit.value)
+      capacity = [1,2,3,4,8].includes(value) ? value : 1
+      restart()
+    },options)
+    grain.addEventListener('change',restart,options)
+    document.addEventListener('visibilitychange', () => {
+      held.clear()
+      epoch++
+      record?.pause()
+      waiting_since = undefined
+      if (!document.hidden) request()
+    },options)
+    detail.addEventListener('change', () => { camera.sides = Number(detail.value); restart() },options)
+    Object.defineProperty(canvas,'inspectView',{value:async () => {
+      if (!scene || !ready || frame || held.size || checking || inspecting || pending || lifetime.signal.aborted) return
       const at = revision
-      inspecting = inspect.disabled = true
+      inspecting = true
+      record?.pause()
       try {
         const { coverage,submitted } = await snapshot(device,scene,camera)
         if (at !== revision || lifetime.signal.aborted) return
-        lines.length = page = 0
-        for (let id = 1; id <= population; id++)
-          if (coverage[id]) lines.push(`Ruby ${id} · cut ${(id-1)%4+1} · ${coverage[id]} px`)
-        summary = `${lines.length} visible of ${submitted} submitted`
-        show(0)
+        const visible = []
+        for (let id=1; id<=population; id++)
+          if (coverage[id]) visible.push({id,cut:(id-1)%4+1,pixels:coverage[id]})
+        return {submitted,visible}
       } catch { fail() } finally {
         inspecting = false
-        inspect.disabled = frame !== 0
+        if (dirty) request()
       }
-    },options)
+    }})
     const reset = () => {
       held.clear()
       camera = entrance()
       mode.selectedIndex = 0
       speed.value = '2.5'
       detail.value = '18'
-      request()
+      grain.selectedIndex = 0
+      capacity = 1
+      limit.value = 'Auto'
+      restart()
     }
     document.getElementById('home')?.addEventListener('click',reset,options)
     reset()

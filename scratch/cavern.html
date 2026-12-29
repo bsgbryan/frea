@@ -13,7 +13,7 @@
   :focus-visible {outline:2px solid #ffc782}
   select,button {font:inherit;background:#33243e;border:1px solid #ad788a;color:inherit;padding:4px 8px;border-radius:8px}
   p,output,aside {margin:0;text-align:center;font-size:14px} p {color:#d8cedd}
-  [hidden] {display:none} #counts {font-variant-numeric:tabular-nums}
+  output:empty {display:none}
   @media(max-height:620px),(max-width:740px){body {padding:5px;gap:4px;font-size:14px} small {display:none} section {gap:4px} button,select {padding:3px 6px}}
   @media(max-height:470px){header {display:none}}
 </style>
@@ -24,11 +24,14 @@
   <select id="speed" aria-label="Speed"><option value=".65">Slow</option><option value="2.5" selected>Normal</option><option value="5">Fast</option></select>
   <button id="back">Back</button><button id="forward">Walk</button><button id="left">Turn left</button><button id="right">Turn right</button>
   <label>Facets <select id="detail"><option value="6">Sharp</option><option value="12">Beveled</option><option selected value="18">Polished</option></select></label>
-  <button id="home">Entrance</button><button id="inspect">Inspect this view</button>
+  <label>Grain <select id="grain"><option>Original</option><option>Fine</option><option>George</option></select></label>
+  <label>In flight <select id="limit"><option>1</option><option>2</option><option>3</option><option>4</option><option>8</option><option selected>Auto</option></select></label>
+  <button id="home">Entrance</button>
 </section>
 <output id="status">Cavern script hasn’t started. Run bun run cavern and open build/cavern.html. JavaScript must be enabled.</output>
+
 <p>Click the scene · WASD move · drag or arrows look · Free camera: Q/E down/up through stones · Entrance resets</p>
-<aside id="results" hidden><button id="prev" aria-label="Previous stone">‹</button><span id="counts"></span><button id="next" aria-label="Next stone">›</button></aside>
+
 <script>
   const startup = document.getElementById('status')
   startup.textContent = 'Loading cavern script…'

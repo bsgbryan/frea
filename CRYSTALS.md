@@ -1,6 +1,6 @@
 # Field notes from the crystal cavern
 
-What can we stop doing without losing the glint on a ruby? Bryan Maynard asked Mira (ChatGPT) to keep this investigation reproducible. These are Frea presentation studies, not a benchmark of Legion, HOS, a game or a working George. [Four responsibilities](src/Yggdrasil/README.md): settle what we can once; measure what depends on the moment.
+What can we stop doing without losing the glint on a ruby? Bryan Maynard asked Mira (ChatGPT) to keep this investigation reproducible. These are Frea presentation studies, not a benchmark of Legion, HOS or a game. [George’s first walk](#georges-first-walk) tests one scratch policy. [Four responsibilities](src/Yggdrasil/README.md): settle what we can once; measure what depends on the moment.
 
 ## What we know so far
 
@@ -11,6 +11,269 @@ What can we stop doing without losing the glint on a ruby? Bryan Maynard asked M
 **Describe relationships too.** An author might want crystals along a southern wall, rarer and smaller near the mouth. A reviewed region, density rule, orientation, variation and seed could replace many stored transforms. A regular grid already demonstrates the narrow case. Test storage, regeneration, culling, movement and exception costs against explicit transforms. A seed cannot remember that Nell harvested the seventh ruby yesterday. Preserve stable world identities, removals and history independently of rendering, regeneration order and observers. No generated placement rule is a gameplay decision.
 
 **Group by what changes together.** Ask how many distinct local shapes there are, how often they change, and how many change independently. A static crowd suggests shared geometry; an occasional edit suggests caching; continuous independent changes might favor a field. These are hypotheses. Compare equal outputs, not just counts. A compiler could narrow safe choices; George may only pick approved presentation fidelity within the author's bounds. He cannot remove a stone or change what it does. Compare with fixed fidelity and no viewer before calling this a tuner.
+
+## The first few frames
+
+If a second slot costs nothing when it goes unused, why wait for a hitch to try it? That premise needs checking: capacity is not occupancy, and extra queued work can age a view. Bryan requested a comparison, not a change to the default. The [quiet viewer](README.md#evening-below-the-ridge) keeps 16-opportunity Auto. Load a fresh page with one fragment to opt in; no browser identity, persisted choice, change to grain or extra warmup draw.
+
+- `#early`: on the third consecutive full callback during the initial window, allow a second draw immediately. A new held-key segment breaks the streak.
+- `#probe`: if the initial entrance draw takes **more than 25 ms** from CPU preparation to completion notification before motion, allow two. This includes first-use setup. A late, invalid or superseded result cannot change the trial. It is the first page draw, not each Entrance reset. The viewer never waits for it to accept motion.
+- `#two`: allow two immediately. For all three provisional paths, over the next 16 evaluated motion opportunities require at least three with one pending draw, none full and a positive mean valid completion ≤40 ms. Otherwise revert to one. Count opportunities, not guaranteed presentations. A retained slot gets one cooldown window. Return to [ordinary 24-opportunity evaluation](#the-freshest-frame); a strategy that never triggered follows normal Auto. `walkReport()` exposes the strategy, probe time if available and the provisional trial separately from later decisions. An unfinished trial has no retention verdict.
+
+### What changed on this machine?
+
+M1 Max, macOS 27.3 arm64, WebGPU backend unverified, 1152 × 720 original polished view. Run `bun run test:browsers --cavern --rhythm` with the [reviewed fixture](README.md#browser-checks). After the [instrument controls](#the-invisible-instrument), run baseline 24, Auto 16, early, probe, two, then reverse the whole sequence. Fresh page each time. **Automation waits for the entrance draw to drain before pressing W.** The 180 external callbacks exclude launch cost. Results do not establish performance for immediate movement during setup. Each pair is first / reverse, rounded; one machine, not a browser rule.
+
+Firefox 162.0.1:
+
+| Start | Moving submissions | Largest submission gap (ms) | Worst unsent wait (ms) |
+|---|---:|---:|---:|
+| Baseline 24 | 160 / 160 | 101 / 99 | 91.8 / 91.7 |
+| Auto 16 | 167 / 167 | 83 / 83 | 75 / 75 |
+| Early | 178 / 178 | 26 / 25 | 16.7 / 16.7 |
+| Probe | 180 / 180 | 10 / 10 | 0 / 0 |
+| Two | 180 / 180 | 10 / 10 | 0 / 0 |
+
+Early intervened on opportunity four both times. Probe measured 91 ms twice. Two found 15 / 14 overlap opportunities; both retained two slots. In Chrome 159.0.8154.113 and Safari 27.3, Two found zero overlaps and returned to one both times. Chrome submitted 180 / 179 under Two versus 179 / 180 under Auto. Chrome Early ended at two once despite peak one: a later ordinary decision, not the early trigger. Safari submitted 180 throughout, yet the first Probe walk saw two external intervals >25 ms (maximum 27 ms), zero unsent wait and only one pending draw at peak. Its 10 / 12 ms entrance measurements did not activate the trial. A change in allowance cannot explain those two gaps.
+
+After each walk drains, press S until submitted depth decreases, release, wait for readiness and zero pending, then verify five stable callbacks. Across the four Firefox policies reversal was observed in 5–8 ms, but readiness after release took 91–92 ms. This includes test callback polling and completion notification, **not** evidence of an extra 91 ms of visible movement. This is a restart in the opposite direction, not a reversal mid-queue. Test immediate movement and mid-queue reversals before choosing a new default. Two is the leading candidate because it needs no advance classification. Recheck on other GPUs rather than assuming spare capacity is free.
+
+### Following a frame to the screen
+
+Separate standalone check: after pixel validation, issue a trusted WebDriver Walk click. The viewer registers its draw before the test listener requests a callback. Check submitted depth changed by that callback and sample the next callback. Observe supported Performance Timeline entries until at least 12 callbacks and idle, then disconnect. No timeline observer ships in the viewer. One click each, times in ms from the test listener, not hardware input:
+
+| Browser | First callback | Next callback | Event Timing click duration |
+|---|---:|---:|---:|
+| Chrome | 0.2 | 11 | 16 |
+| Firefox | 0 | 6 | unavailable |
+| Safari | 12 | 29 | unavailable |
+
+All advertised paint and event entries; only Chrome advertised long tasks and long animation frames among these probes. Paint milestones are not per-canvas receipts. Event Timing uses a requested 16 ms threshold and coarse durations; absent entries are unknown, zero elapsed time can reflect clock precision. Neither the callback pair nor a click duration identifies the displayed WebGPU frame or measures scanout. Keep input-to-display unknown. The independent [human mark](#catch-it-in-the-wild) and [other-machine comparison](#portable-comparison-v1) remain separate evidence.
+
+## Catch it in the wild
+
+What if a walk feels uneven but the clock never crosses our threshold? Bryan asked for a quiet viewer without losing the evidence. [Mark the moment yourself](README.md#evening-below-the-ridge). The mark is evidence of **when you reacted**, not a measurement of when a frame reached your eyes.
+
+`frea-walk-v1` uses the [guided trace fields](#the-missing-frame). `trace` centers on the first interval >25 ms on either clock. `manual` centers on the last recorded callback when H first arrives after sampling starts. Later marks don't overwrite it. Each holds at most six earlier and six later callbacks, even when the other window has frozen. Rows can span movement segments; first gaps restart at zero. Count held-key motion only, not idle time, pointer-only changes, button steps or inspection. Fixed limits can wait for completion before requesting another callback; these are not all display opportunities. Hidden windows break the segment. Two 13 × 11 × 8 rings plus two 252 × 4 histograms cost 4,304 bytes of typed storage, excluding object overhead, the 16-byte draw timing pair and on-demand copies. After 4,294,967,295 callbacks sampling stops and the next attempt flags saturation. Never infer success from missing samples.
+
+For local tools, `document.querySelector('#cave').walkReport()` returns a fresh summary, including the latest completed trial if any. `queue_ms` and trial drain start before encoding, unlike trace notification time. `walkState` gives the last submitted depth and live scheduler state. At rest, `await document.querySelector('#cave').inspectView()` explicitly checks all 60 IDs, returning submitted count and visible IDs, shared cuts and final pixel counts. Busy or superseded requests return no result. No automatic readbacks, profiling uploads or persistent device classification.
+
+### The invisible instrument
+
+Run `bun run test:browsers --cavern --rhythm` with the [reviewed fixture](README.md#browser-checks). M1 Max, macOS 27.3 arm64, WebGPU backend unverified, 1152 × 720, original grain, polished cut. After startup and configuration draws drain, hold W for 180 external animation callbacks, mark at callback 91. Use a fresh page per case, first in table order then reversed, including the two Auto cases below. Same input, not identical poses: movement follows elapsed time. Append a fragment **before loading** to select a research control. At fixed three slots, all passes submitted 180 moving views. Maximum external callback interval in ms, first / reverse, rounded:
+
+| Instrument | Chrome 159.0.8154.113 | Firefox 162.0.1 | Safari 27.3 |
+|---|---:|---:|---:|
+| `#full` draw panel | 9.4 / 9.4 | 9.3 / 9.1 | 22 / 21 |
+| `#4hz` panel | 9.2 / 9.3 | 9.3 / 9.3 | 21 / 21 |
+| Quiet (default) | 9.1 / 9.4 | 9.3 / 8.8 | 18 / 19 |
+| `#off` no recorder | 9.3 / 9.4 | 9.3 / 9.3 | 19 / 18 |
+
+Full wrote 180 times, 4 Hz wrote 5–12 times and Quiet wrote zero. Off still runs the host scheduler and external test clock. The panel changes layout as well as text; two repeats cannot isolate its cost. In a preceding matrix the guided Quiet Safari walk had two callback gaps >25 ms (maximum 31 ms, peak one pending, both recovered). In this matrix the reverse live Safari baseline reached 27 ms with zero unsent wait. Neither a deep queue nor visible updates are necessary for those gaps. Neither proves the cause of Bryan’s earlier stutter.
+
+### How soon can we tell?
+
+Auto tries [the same decision](#the-freshest-frame) after 16 held-motion opportunities instead of 24. If it tries another slot, compare 16 against 16; otherwise, or once that comparison ends, use 24 thereafter. `#baseline` keeps 24 throughout. This is host configuration from observed behavior, not code generation or browser detection. No startup draws just for measurement.
+
+Chrome and Safari finished at one slot with 180 submissions and zero worst unsent wait in both orders under both policies. Firefox finished at two. At 24, Firefox submitted 150 / 160 views with 102 / 101 ms maximum submission gaps and 91.7 / 91.2 ms worst unsent wait. At 16 it submitted 167 / 167, gaps 83 / 82 ms and waits 75.0 / 75.0 ms. External callbacks stayed below 10 ms throughout those Firefox passes. A responsive clock can hide a stale image. This is a shorter initial delay, not a solution. Fixed three avoided that startup cost here; it doesn't establish that three is needed or safe everywhere.
+
+### A budget for inconsistency
+
+Experimental flags, not acceptance criteria: separately for callbacks and submissions, after 120 intervals allow at most 1% above 25 ms, none above 50 ms and no consecutive late intervals. Count late runs and returns to ≤25 ms separately. A run interrupted before recovery is unknown unless already too long. Flag Auto's worst unsent wait above 25 ms separately; Firefox still misses it. Insufficient or saturated evidence, unavailable wait, input-to-display and perceptual transition stability are `null`, not passes. No threshold changes fidelity. Next compare a bounded earlier response to sustained blocking against the cost of unnecessary overlap, preserving already satisfactory cadence and checking reversal and stop behavior.
+
+## The quiet observer
+
+Could writing the timing panel cause [the brief hitch Bryan noticed](#a-brief-hitch-in-safari)? [Try the separate guided walk](README.md#the-quiet-observer). On the M1 Max, macOS 27.3 arm64, the original 53–70 ms Safari callback gaps did **not** recur in this fixture. No change to the viewer’s pacing or fidelity policy. This does not establish that the interactive viewer, the OS or Safari is free of hitches.
+
+`bun run test:browsers --cavern --rhythm` with the [trusted fixture and visible automation windows](README.md#browser-checks) runs all three installed browsers. Add `--samples` for trace rows. The offline page takes one warmup draw and waits for its notification, then renders 360 polished, fine-grain views at 1152 × 720. Move 0.08 units along the center per submission for 180 draws, then reverse for 180. Count callbacks denied a slot separately. The route is fixed by draw index, **not elapsed time**: a blocked walk lasts longer rather than skipping poses. The main viewer uses elapsed input time instead. The same shader, cutter, movement, draw-status formatting and timing probes run in all modes. Only Full formats and writes the panel on every draw; 4 Hz gates that work by 250 ms and Quiet waits until the end. This is one combined panel, not a replica of the viewer’s separate asynchronous updates. Automation counts panel mutations and checks layout; that monitoring can itself add work.
+
+### The rhythm of the world
+
+900 × 580 outer window, limit three, Full → 4 Hz → Quiet → Quiet → 4 Hz → Full. Each pair gives both passes in execution order. Times are milliseconds. Every pass had 359 submission intervals. The 99th percentile is a nearest-rank upper bound using 1 ms bins. Maxima use the browser clock directly. These are not GPU time, presented frames or input-to-photon measurements.
+
+| Browser | Mode | Writes per pass | Callback p99 | Longest callback gap | Longest submission gap |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Chrome 159.0.8154.113 | Full | 360 | 10 / 9 | 9.4 / 9.2 | 9.4 / 9.2 |
+| Chrome | 4 Hz | 12 | 10 / 10 | 9.3 / 9.3 | 9.4 / 9.4 |
+| Chrome | Quiet | 0 | 10 / 10 | 9.5 / 9.5 | 9.5 / 9.4 |
+| Firefox 162.0.1 | Full | 360 | 10 / 10 | 16.68 / 9.36 | 22 / 14 |
+| Firefox | 4 Hz | 12 | 10 / 17 | 16.4 / 16.66 | 15 / 20 |
+| Firefox | Quiet | 0 | 10 / 10 | 9.34 / 9.32 | 15 / 15 |
+| Safari 27.3 | Full | 360 | 18 / 19 | 24 / 21 | 24 / 21 |
+| Safari | 4 Hz | 24 | 19 / 19 | 21 / 20 | 20 / 19 |
+| Safari | Quiet | 0 | 18 / 18 | 19 / 19 | 21 / 19 |
+
+No interval exceeded 25 ms in these 18 passes. A lower maximum in a short run is not enough to attribute the earlier interruption to the counters. A follow-up in Safari at 1100 × 760 repeated Full/4 Hz/Quiet, 4 Hz/Quiet/Full, Quiet/Full/4 Hz, Quiet/4 Hz/Full without the mutation counter. The largest callback gaps by mode were 23 / 21 / 21 ms. Peak outstanding was at most two. Including the two depth controls below, Safari completed 20 passes, 7,200 draws (7,180 within-pass submission gaps), none over 25 ms. The test does not isolate other main-thread activity, compositor delays or perceived smoothness.
+
+**Quiet controls, limits 1 then 8:** Chrome’s longest submission gaps were 9.5 / 9.4 ms; Safari’s were 19 / 19 ms. Both peaked at one outstanding draw. Firefox at one had 3,951 blocked callbacks, a callback median bin of 9 ms but a submission median of 100 ms. All 359 submission intervals exceeded 50 ms; this was sustained waiting, not a single hitch. At eight Firefox peaked at three pending draws, with zero blocks, an 8 ms submission median and 18 ms maximum. This control intentionally waits for notifications, unlike the adaptive viewer. It does not justify an eight-slot default.
+
+### The missing frame
+
+`frea-rhythm-v1` measures differences between successive animation callback timestamps and, separately, successive returns from queue submission. Two fixed 252-counter histograms include unresolved zeros and a >250 ms overflow bin. `recovered` counts runs of gaps >25 ms followed by a gap ≤25 ms; it does not imply perceived recovery. The first gap strictly above 25 ms on either clock freezes up to six prior callbacks, the trigger and up to six later callbacks. A trace may be short at either end or empty (`trigger` −1). The first interval on each clock is a zero placeholder in the trace only. Each row follows `fields`: callback index, callback gap, pending before, submitted view number, camera z, submitted stone count, CPU preparation through encoding, queue submit call, time from submit return to completion handler, diagnostic write flag, submission gap. Timing units are ms. Unavailable fields are −1, including draw fields on blocked callbacks. These are proxies; submitted stones are not visible area. A completion can include other work and browser scheduling. The study bounds measurement at 8,000 callbacks or 52 seconds with no partial export. Original recorder numeric storage was 3,160 bytes (two 252 × 4 histograms and 13 × 11 × 8 trace slots), excluding object overhead, GPU resources and report serialization.
+
+The synthetic 8,000-callback control caught a duplicate completion overwriting a frozen sample; recording now accepts only the first valid completion for that slot and callback. Tests cover wraparound, the exact threshold, overflow, a clipped trace, clock reversal, cancellation, restart, layout, panel counts, route, no network resources and all three installed browsers. To isolate a future hitch, compare the same scene with live input, capture actual presentation evidence separately and look for a repeatable association before changing the scheduler.
+
+## The freshest frame
+
+Bryan Maynard reported a little stutter at a manual limit of eight. This is a human observation, not a diagnosis or evidence that eight draws were actually pending. His objective: **produce the freshest useful frame in time for presentation, not the most frames possible.** See [stable to a person](src/Yggdrasil/README.md#stable-to-a-person). The previous trials below remain historical.
+
+**Try it:** in the [standalone walk](README.md#evening-below-the-ridge) select George and Auto. Hold W, turn and release. Compare against fixed 1, 2 and 8. Watch for delayed stops, stutter, popping or glint flicker. Keep the cut and grain fixed for comparison. Auto changes only Frea’s scheduling. One was the original default; Auto now starts there. It doesn't require a GPU identity or George.
+
+Auto starts at one. Each steady-state window of 24 held-motion callbacks counts full slots, the longest wait since the first unsent callback and mean draw-to-notification time. The last two are proxies, **not** physical input latency, GPU duration or scanout. Three or more blocked opportunities with positive completion evidence permit one more slot, up to three. In the next window require fewer blocks, no longer worst wait and a positive completion mean no worse than 1.25 × baseline + 2 ms. Otherwise step back. Wait one window after success or three after rollback. Three unblocked evaluation windows with mean notification over 40 ms also reduce the limit, followed by two cooldown windows. These are experimental bounds, not a device rating. Ignore invalid, stale or rebuilt completion samples. Restart on grain, facet or limit changes and Entrance. Visibility changes end the current motion segment and invalidate pending samples. Never cancel submitted work to shrink the limit.
+
+While slots are full Auto advances held camera motion on requested callbacks, keeps only the newest pending pose and submits it when capacity returns. At rest there is no ongoing sampling. The original elapsed-time cap and camera-only scope still apply. Manual limits remain controls, not estimates of actual GPU occupancy. In Auto, George reports overlapping timings without performing a drained-queue test or changing fine grain.
+
+### The world between frames and the unchanging ruby
+
+A test-only camera crosses a boundary, pauses, returns and crosses again. Compare all eight commands against an explicit position and yaw oracle and four ordered enter/leave events at command indices 0, 4, 6 and 7. Render every step, only steps four and eight, or none. Check final pose for all three, compare every byte of repeated ID/color snapshots on pause and reversal, and compare sparse images with their full counterparts. This demonstrates a camera fixture, not an authoritative Legion event queue or proof of perceived temporal stability.
+
+### Portable comparison v1
+
+[Copy and run](README.md#take-the-gpu-comparison-to-another-machine) the same standalone file for every machine. `scratch/crossing.js` is shared with `test/browser.js`. `frea-crossing-v1` carries no machine identifier or automatic hardware inventory. Keep environment notes separately. One warmup and eight measured rounds rotate order per trial. Within each raw row read successive blocks in the listed strategy/size order, not execution order:
+
+- `strategy_samples`: pairs of CPU submission and CPU-start-to-queue-notification milliseconds for packed, resident index and GPU selection. [Thousand-stone controls](#a-thousand-lights-beneath-the-mountain) check two views against exhaustive inspection before timing the front view. `visible_counts` is not the submission count.
+- `upload_samples`: fill, write call, remaining time through notification, total milliseconds for each prefix (0, 32,000, 320,000, 3,200,000 bytes). Fixed GPU consumption, verified sums outside timing; [details](#the-cost-of-crossing). This measures WebGPU payload, not bus transfers. Keep zero intervals as unresolved. Compare medians, variability and repeat runs, not a single minimum.
+
+Only successful complete runs enable export. No report establishes which physical adapter satisfied a browser preference. No separate-VRAM machine tested here.
+
+### Current validation
+
+M1 Max, macOS 27.3 arm64, 1152 × 720. Chrome 159.0.8154.113 observed Auto 1; Firefox 162.0.1 observed 1 → 2 in 96 held-motion callbacks. Both passed subsequent stopping, reset, replay, standalone rendering and portable cancellation, recovery, sample dimensions, visible layout and no resource requests. Controlled windows exercise rollback, lag, exhaustion and recovery. After an earlier Safari launch refusal, the full `bun run test:browsers --cavern` matrix passed with the trusted fixture. Safari 27.3 observed Auto 1 over 96 callbacks, passed replay, live controls, offline canvas and portable comparison checks, then closed automatically. No discrete GPU result inferred.
+
+### A brief hitch in Safari
+
+Bryan reported occasional temporary stutter but very responsive movement. The setting during that walk was not established. In a separate exploratory Safari 27.3 run on the same Mac, open `build/cavern.html` at 1100 × 760 outer size, reset to Entrance and select George for each of 1, Auto, 8, 8, Auto, 1. Allow ten animation callbacks to settle, hold W for 120 callbacks then S for 120. Record callback timestamp intervals and `performance.now()` gaps between `#status` child-list mutations as a proxy for submitted views, not displayed frames. Sample canvas height and the reported peak or Auto limit each callback. Reject hidden runs.
+
+Median callback gap was 17 ms in every pass. Maximum callback gaps in order were 53 / 20 / 70 / 18 / 20 / 21 ms; corresponding status-update maxima were 52 / 22 / 69 / 19 / 20 / 21 ms. Three gaps exceeded 25 ms in the first fixed-one pass and one in the first fixed-eight pass; none elsewhere. Both eight-slot passes reported peak one, Auto stayed at one, and height was constant within each pass. A deep queue was not necessary for the observed gaps. This does not reproduce Bryan’s exact session, establish perceptual stutter, isolate Safari from application or OS work, or prove Auto prevents hitches. No pacing thresholds changed.
+
+## The room that didn't wait
+
+**Current behavior supersedes the visible trials below.** In the [standalone walk](README.md#evening-below-the-ridge), compare In flight 1 (original default), 2, 3, 4 and 8. Frea submits at most once per animation callback, only on demand. Queue writes precede the corresponding draw. Outstanding normal draws bound the queue; lowering a limit lets old draws drain, not cancel. Coalesce requests, not simulation work. Explicit inspection is a separate bounded readback. George holds fine grain throughout, never switches to measure a cheaper image and doesn't interpret overlapping notifications as isolated costs. The historical reduction and recovery policy is exercised offscreen. See [stable to a person](src/Yggdrasil/README.md#stable-to-a-person). Pixel equality and steady settings don't establish perceived smoothness.
+
+**Preliminary, not a completed browser gate.** M1 Max, macOS 27.3 arm64, 1152 × 720. `bun run test:browsers --cavern --samples` with the [fixture prerequisites](README.md#browser-checks). Selected completed research blocks: Chrome 159.0.8154.113 and Safari 27.3 from the same matrix, Firefox 162.0.1 from a separate positioned-window run before the interruption guard. Chrome and Safari passed live controls in earlier runs. Firefox timed out later in its suite. Visibility interruptions occurred even with clocks first: the current guard rejects a hidden research page. Latest run: Chrome passed, Firefox hidden during drained notification, Safari timed out after research; Safari cleanup confirmed closed. Keep automation visible throughout and rerun. Do not infer that every timeout had the same cause.
+
+**How many slots?** As in the [earlier test](#do-we-have-to-wait-before-drawing-again), twelve ordered synthetic commands per limit, forward then reverse limit order. Check final ID image and camera against independent unqueued replay, full drain and peak counts. Mean gaps between submissions in ms per run, not display FPS:
+
+| Limit | Chrome | Firefox (partial suite) | Safari |
+| ---: | ---: | ---: | ---: |
+| 1 | 9.07 / 8.29 | 100.36 / 98.09 | 16.73 / 15.82 |
+| 2 | 7.67 / 7.94 | 16.09 / 8.27 | 15.18 / 14.27 |
+| 3 | 7.78 / 7.18 | 8.00 / 8.09 | 15.36 / 14.45 |
+| 4 | 7.85 / 7.19 | 8.27 / 7.45 | 15.00 / 15.27 |
+| 8 | 7.85 / 7.02 | 8.18 / 7.55 | 14.27 / 13.73 |
+
+At limit 8 the peaks were only 2 / 3 / 2 respectively across the two runs. Firefox blocked 122 and 120 callbacks at one slot, 11 and 0 at two, none above two. Worst synthetic input wait was 1,017 ms at one, 93 ms at two and ≤1 ms at three or more. A useful next test is sustained motion and stop latency at two versus three; no universal optimum or automatic controller yet. Host proposal: raise a small cap only after repeated blocked opportunities with fresh input, measure the effect, and back off if input age or drain delay grows. Never fill a queue just because slots exist.
+
+**What if we never waited?** Offscreen, submit bursts of 1, 2, 3, 4, 8 and 16 draws in both orders, no animation wait inside each burst, drain before continuing. Chrome submitted 16 in 0.2 / 0.1 ms, then waited 18.5 / 18.6 ms for notification; one draw waited 1.6 / 1.4 ms. Safari waited 21 / 21 ms for sixteen; Firefox 98 / 98 ms, close to its empty notification delay. This bounds exposure, not sustained saturation. The last image replaces earlier ones; dividing by sixteen measures amortized work, not responsiveness.
+
+### The cost of crossing
+
+Rotate changed prefixes of one fixed 3,200,000-byte storage allocation, one warmup and eight samples per size. Always sum all 800,000 words on the GPU, draw the same entrance and check all 12,500 partial sums by readback outside timing. `crossing` prints median CPU fill, write call, remaining submission through notification and total ms per size (independent medians). Zero intervals are unresolved. This tests API payload, not physical bus traffic or isolated GPU transfer duration.
+
+| Updated bytes | Chrome total ms | Firefox total ms | Safari total ms |
+| ---: | ---: | ---: | ---: |
+| 0 | 1.65 | 94.5 | 2 |
+| 32,000 | 1.75 | 95.5 | 2 |
+| 320,000 | 2.15 | 95 | 2 |
+| 3,200,000 | 3.4 | 96 | 2.5 |
+
+Chrome's largest fill and write medians were 0.3 and 1.0 ms. No discrete adapter measured; repeat on verified separate VRAM before attributing this to topology.
+
+### The jeweler's promise
+
+Keep all 162 triangles and face normals of each polished cut. Reuse one duplicated corner inside each of 72 lower faces via 972 bytes of shared 16-bit indices. Distinct referenced vertices fell from 486 to 414; the original vertex allocation remains. Five forward and reversing poses matched exactly, including identity and glints. With one warmup and eight alternating trials, plain versus indexed median completion was 1.50 / 1.55 ms in Chrome, 100 / 100 in Firefox and 2 / 2 in Safari. No demonstrated speedup. Reusing both duplicates (342 distinct references) failed the exact test in every measured browser: 205 changed color channels across five poses, maximum difference two, zero ID differences. Cause not isolated. Neither representation is selected in the viewer.
+
+## Before spending a glint
+
+Could the notification itself be slow? In the opt-in walk, after three slow draws George now asks once about an already drained queue before testing original grain. Keep fine if inspection interferes, the answer is invalid or unresolved, or the wait is ≥20 ms or ≥half the slow median. Use the failed-trial cooldown and rearm rule below. A quick answer permits an experiment, not a diagnosis. No idle polling, hardware classification or GPU queries in the viewer. The viewer still allows one outstanding normal draw.
+
+`bun run test:browsers --cavern --samples` with the [fixture prerequisites](README.md#browser-checks), M1 Max, macOS 27.3 arm64, 1152 × 720. Chrome 159.0.8154.113, Firefox 162.0.1 and Safari 27.3 passed, including offline pixels, the thousand-stone controls and the new experiments. The first Firefox script timed out at 60 s. A 55 s stage watchdog localized two later stalls to clocks after the readback suite, even after page reload. Isolated research passed; placing it first passed the complete suite with unchanged WebDriver limits. Cause not isolated. Safari automation cleanup reported closed after each matrix run.
+
+| Browser | GPU pass median ms | Drained median ms | Submit to notification median ms | Fine draws |
+| --- | ---: | ---: | ---: | ---: |
+| Chrome | 3.5062 | 0.15 | 4.4 | 12/12 |
+| Firefox | 3.8311 | 100 | 97 | 12/12 |
+| Safari | 3.9983 | 1 | 5 | 12/12 |
+
+One warmup and eight clock samples; drained zeros 1 / 0 / 2 respectively, included but unresolved. The separate moving Firefox trial saw 99, 100, 100 ms then a **101 ms drained control**. George left grain alone. Controlled tests cover the other branch and veto rearming. The earlier rollback experiment below predates this veto.
+
+### Do we have to wait before drawing again?
+
+Test only: on a WebGPU canvas, enqueue one synthetic movement per animation callback up to twelve, consume in order, submit at most one draw per callback and retain at most one or two outstanding notifications. No dropping input. Queue writes precede each draw on the same queue. Check completion order, peak, full drain, render-free camera replay and exact final ID image copied before compositing. The final submission includes a diagnostic copy. Runs in order 1, 2, 2, 1 after the reference draw. Each pair below is two runs, **not** a confidence interval. Wait is from synthetic input generation to submission, not input-to-display latency.
+
+| Browser | Mean submission gap, limit 1 (ms) | Limit 2 (ms) | Worst wait, limit 1 (ms) | Limit 2 (ms) |
+| --- | --- | --- | --- | --- |
+| Chrome | 8.45 / 8.03 | 7.79 / 7.93 | 9.4 / 0.1 | 0.2 / 0.1 |
+| Firefox | 104.55 / 97.82 | 18.73 / 8.45 | 1059 / 974 | 108 / 1 |
+| Safari | 16.45 / 15.36 | 14.09 / 14.73 | 1 / 18 | 0 / 20 |
+
+Mean animation callback gaps ranged from 7.75–8.04, 8.45–9.28 and 13.50–16.36 ms respectively. Both slots were exercised. Firefox is promising but variable; Safari’s worst wait did not improve. Don’t infer displayed FPS, change the default or feed overlapping timings into George’s drained control from this fixture.
+
+### Which details could an author protect?
+
+Experimental measurements only. Keep visible identities and chosen cut separate from silhouette distance, glint brightness and color. For each changed ownership pixel ask whether the displaced ID exists within a two-pixel Euclidean radius in the other image, in both directions. For each reference glint seek a bright pixel of the same ID within that radius with max(green, blue) within 12 levels. Count same-ID colors differing by >6 on any channel separately. Matches can share pixels; these are not perceptual equivalence or an approved tolerance. `features` extends the earlier scores with distant ownership, unmatched glints, recolored pixels and recovered shifted glints, in that order.
+
+All browsers agreed. At the entrance, 12 / 6 sides left 32 / 153 distant ownership pixels, 292 / 290 unmatched glints and 21,083 / 20,276 color exceptions. Only 0 / 2 previously lost highlights found nearby matches. Close up, both left 2,300 of 2,302 glints unmatched; 13 / 1,132 distant ownership pixels and 27,427 / 31,021 color exceptions remained. The 18-sided grain control had zero exceptions in both views. Facets remain manual.
+
+### Does unified memory explain the transfer result?
+
+Bryan Maynard proposed comparing discrete VRAM with the M1 Max’s shared physical memory. At 1,000 stones the 32,000-byte saving per draw is only 1.92 MB/s at a hypothetical 60 draws/s, **API payload**, not measured bus traffic. WebGPU may stage or copy data on either architecture; selection also adds compute, indirect commands and buffer reads. Median packed / resident-index / GPU completion was 1.50 / 1.45 / 1.65 ms in Chrome, 100.5 / 100 / 101 ms in Firefox and 4 / 4 / 4 ms in Safari. No discrete GPU tested. Repeat the identical fixture on a verified discrete adapter, matching browser, backend where possible, resolution, coverage and power conditions. Separate initial uploads from steady state, vary bytes independently of visible work and inspect transfer counters where available before attributing a crossover to memory topology.
+
+## Did that help?
+
+**Earlier follow-up, not a browser ranking.** Use `bun run test:browsers --cavern --samples` with the [fixture prerequisites](README.md#browser-checks). The first two browsers passed on the M1 Max below. SafariDriver could not create a session; no new Safari result. The earlier first-walk measurements below use a different policy.
+
+### Where did the time go?
+
+At the 1152 × 720 entrance, discard one warmup and take eight samples. `clocks` reports median milliseconds in this order. The last column uses optional timestamp queries around the render pass, resolved after the trial. Other columns use browser clocks. Zero intervals are unresolved, not free work.
+
+| Browser | CPU through submit | Submit to notification | Already drained queue notification | Adjacent animation callbacks | Callback span across wait | GPU pass |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Chrome 159.0.8154.113 | 0 | 3.35 | 0.1 | 8.3 | 8.3 | 2.4248 |
+| Firefox 162.0.1 | 0 | 94 | 100 | 0.2 | 100.32 | 3.0026 |
+
+Chrome had five unresolved CPU samples and one drained-queue zero; Firefox had six unresolved CPU samples. The unusually short Firefox animation interval is a callback timestamp difference, **not** display cadence. This is offscreen work; no scanout measurement. The drained control submits nothing. Its delay shows that a long notification does not require costly drawing. Do not subtract medians from different clocks to assign the delay to a particular browser subsystem.
+
+### What did George undo?
+
+After three consecutive valid draws above 20 ms, compare their median with the next five original-grain draws. Keep reduced detail only for at least a 20% drop in the median. Invalid trial evidence restores fine immediately. After a verdict, skip four valid samples, then require six consecutive valid samples below 12 ms before restoring or rearming. A failed trial cannot repeat under uninterrupted pressure. These are experimental safeguards, not proof of causation: the viewpoint may change. The first walk’s reset and exclusion rules still apply.
+
+On the same twelve steps, Chrome stayed fine (original/fine/adaptive medians 1.75/1.95/1.85 ms). Firefox measured 102, 99, 100 ms, tried original for 100, 58, 100, 102, 101 ms and **restored fine on draw nine**. Both trial medians were 100 ms; whole-walk medians were 100/100/100.5 ms. A single faster result would have been misleading. Controlled tests also exercise improvement, invalid evidence, recovery and 10,000 further slow notifications without repeated sacrifices.
+
+### A thousand lights beneath the mountain
+
+Test fixture only: 1,000 small crystals in two banks, four families of 250. Not a larger navigable world. The same entrance and turned views showed 995 and 168 distinct stones respectively in both browsers. Wide inspection reserves alpha zero for rock and encodes IDs as alpha + 255 × green on stone pixels. Check ID 1,000 explicitly. Packed, resident-index and GPU-selected inspection images matched exhaustive drawing exactly in both poses. This checks IDs and the remaining color channels, not ordinary green. The viewer keeps its sixty-stone format.
+
+`rows` gives CPU-through-submit and completion pairs per strategy, rotating order, one warmup then eight samples. At the front view all 1,000 are submitted. Recurring bytes were 32,080 / 4,080 / 80 respectively, versus 2,000 / 320 / 80 for sixty. Resident paths additionally upload 32,000 bytes once. Median completion was 1.4 / 1.5 / 1.6 ms in Chrome and 100 / 100 / 101 ms in Firefox. CPU medians were 0.05 / 0 / 0 and 0.5 / 0.5 / 0 ms, with 4 / 7 / 8 and 4 / 4 / 7 unresolved samples. No demonstrated latency crossover. Different projected areas prevent treating this as an isolated per-stone curve.
+
+### The glint we couldn’t lose
+
+A **proposed** alternative screen-space test: preserve the set of visible IDs, every reference bright pixel on the same stone (green or blue ≥142), and limit changed ID pixels to 1% of reference stone area. Compare 18 sides with grain, 12 and 6 against 18 without grain. The first passed; neither geometry alternative passed in either view. This does not relax the viewer contract or authorize automatic facet changes.
+
+| View | Reference pixels / bright | 12 sides: changed IDs / lost bright | 6 sides: changed IDs / lost bright |
+| --- | ---: | ---: | ---: |
+| Entrance | 248,129 / 2,869 | 1,088 / 290 | 2,411 / 288 |
+| Turned close view | 384,409 / 2,302 | 1,062 / 2,300 | 3,386 / 2,298 |
+
+Both browsers agreed. Six sides also lost one visible stone at the entrance. A glint moving one pixel can count as lost here; this is not a judgment of perceived beauty. Ask the author which glints may move before accepting a looser rule.
+
+## George’s first walk
+
+If a frame finishes late, was the grain expensive? Choose **Grain → George** in the [standalone cavern](README.md#evening-below-the-ridge). The scratch policy starts fine. Three consecutive queue completions above 20 ms select original on the next requested draw. After either change, wait four valid samples before counting again. Six consecutive samples below 12 ms restore fine. Equality, invalid or unresolved intervals break a streak; nonpositive or nonfinite intervals cannot advance cooldown. These are experimental thresholds, not a world requirement. One timed draw at a time, constant storage, no idle probes or pixel reads. Exclude mesh rebuilds and draws begun during inspection; reset evidence on facet, grain or visibility changes and Entrance. If original still misses the budget, report it and keep all sixty stones.
+
+Run `bun run test:browsers --cavern --samples` with the [browser prerequisites](README.md#browser-checks). On the M1 Max, macOS 27.3 arm64, rotate three modes over the same 12 steps after one warmup each at 1152 × 720. Median milliseconds from CPU draw start through queue completion notification, including browser scheduling, **not** GPU duration or displayed frame time:
+
+| Browser | Original | Fine | George | Fine draws selected |
+| --- | ---: | ---: | ---: | ---: |
+| Chrome 159.0.8154.113 | 1.65 | 1.80 | 2.05 | 12/12 |
+| Firefox 162.0.1 | 100 | 100 | 100 | 3/12 |
+| Safari 27.3 | 2 | 2 | 2 | 12/12 |
+
+No zero intervals. Firefox reported 99, 100 and 100 ms before switching. Even its fastest subsequent sample was 62 ms. The decision followed the evidence; **we did not establish that removing grain helped**. Check callback delay against GPU intervals before expanding the policy. Recovery is verified with controlled samples, not observed here. Compare camera state at every step with a render-free replay, and IDs and colors every fourth step with both fixed controls. The selected image matched its fixed counterpart exactly. This is a camera experiment, not proof about Legion history, live input pacing or a production Yggdrasil integration.
+
+## The shape of a promise
+
+For this study only: preserve all 60 IDs, positions, projected silhouettes, asymmetric tips, depth and the authored cut. Bright glints (8-bit green or blue ≥142 on a ruby) and background must match exactly. Red-dominant pixels (red minus green >90) must stay red-dominant (>83). Preserve bevels and reflections. Only extra grain inside a stone is optional: darken by 0–6 levels per channel. The original fixed picture is the no-grain reference. Compare the final RGBA and ID image for each pose within each browser; inject wrong IDs, wrong colors and an unauthorized geometry change as negative controls. This is a deliberately narrow sufficient condition, not human perceptual validation or permission to change all resource types.
 
 ## The stones that stayed put
 
