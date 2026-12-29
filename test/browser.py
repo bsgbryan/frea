@@ -159,10 +159,11 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
     session.set_page_load_timeout(20)
     session.set_script_timeout(60)
     session.get(url)
+    measure = '--compare' in sys.argv
     result: object = session.execute_async_script('''
       const done = arguments[0]
-      window.run_checks().then(done, e => done({failure: e.message}))
-    ''')
+      window.run_checks(MEASURE).then(done, e => done({failure: e.message}))
+    '''.replace('MEASURE', 'true' if measure else 'false'))
     if not is_record(result):
         raise ValueError('Malformed browser result')
     if 'failure' in result:
@@ -176,11 +177,25 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
     print(f'18 tilt-shift readbacks: {elapsed:.1f} ms including setup and disposal')
     crystal_ms = timing(result.get('crystal_ms'), 30000, 'Crystal exceeded 30 s watchdog')
     print(f'Crystal lifecycle and readback: {crystal_ms:.1f} ms')
-    if name == 'Chrome' and '--crystal' in sys.argv:
-        image: object = session.execute_script('return window.crystal_preview.toDataURL().split(",")[1]')
+    if measure:
+        gpu = result.get('gpu_us')
+        if gpu is None:
+            print('GPU pass timestamps unavailable')
+        elif not is_list(gpu) or len(gpu) != 5:
+            raise ValueError('Invalid GPU pass results')
+        else:
+            for label, row in zip(('cut', 'extract', 'analytic', 'extracted', 'direct'), gpu):
+                if not is_list(row) or len(row) != 8:
+                    raise ValueError('Invalid GPU sample count')
+                us = [timing(value, 5000000, 'Invalid GPU timestamp interval') for value in row]
+                print(f'{label} GPU us: median {statistics.median(us):.2f}, range {min(us):.2f} to {max(us):.2f}')
+    if name == 'Chrome' and ('--crystal' in sys.argv or '--compare' in sys.argv):
+        compare = '--compare' in sys.argv
+        image: object = session.execute_script('return window.comparison_preview.toDataURL().split(",")[1]' if compare else
+                                               'return window.crystal_preview.toDataURL().split(",")[1]')
         if not isinstance(image, str):
             raise ValueError('Missing crystal preview')
-        preview = ROOT / 'build/crystal.png'
+        preview = ROOT / ('build/comparison.png' if compare else 'build/crystal.png')
         preview.parent.mkdir(exist_ok=True)
         _ = preview.write_bytes(base64.b64decode(image, validate=True))
     if name == 'Chrome' and '--preview' in sys.argv:
@@ -209,9 +224,13 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
         el('copies').click()
         requestAnimationFrame(() => {
           if (!el('report').textContent.startsWith('3 × 54 triangles · 2 mesh')) return done(false)
-          el('reset').click()
-          requestAnimationFrame(() => done(el('report').textContent.startsWith('1 × 162 triangles · 3 mesh')
-            && el('zoom').value === '94' && !el('copies').checked))
+          el('compare').click()
+          requestAnimationFrame(() => {
+            if (!el('report').textContent.includes('extractions: 1') || el('labels').hidden || !el('copies').disabled) return done(false)
+            el('reset').click()
+            requestAnimationFrame(() => done(el('report').textContent.startsWith('1 × 162 triangles · 3 mesh')
+              && el('zoom').value === '94' && !el('copies').checked && !el('copies').disabled && el('labels').hidden))
+          })
         })
       }
       ready()

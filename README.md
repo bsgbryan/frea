@@ -42,9 +42,31 @@ open scratch/crystal.html
 
 No server or Legion fixture needed. If WebGPU is unavailable for local files, try another WebGPU browser rather than disabling security checks. Reload after device loss.
 
-Drag the crystal or focus the canvas and use the arrow keys. Try zooming and switching on **Three crystals**. Watch the mesh build count: it should stay at **one**. Now change **Edge detail**. A compute shader cuts a new mesh once, and all three instances use it. **Reset view** restores the original cut and view.
+Drag the crystal or focus the canvas and use the arrow keys. Try zooming and switching on **Three instances**. Watch the mesh build count: it should stay at **one**. Now change **Edge detail**. A compute shader cuts a new mesh once, and all three instances use it. **Reset view** restores the original cut and view.
 
 The 1152 × 720 canvas draws on demand. Sharp, Beveled and Polished use 54, 108 and 162 triangles per crystal in one shared 15,552-byte vertex buffer. Each redraw writes 32 bytes of parameters. The timer measures CPU submission, not GPU completion. The sunset, wood and ruby reflections are shader illustrations, not a simulation of light.
+
+### Three ways to draw the same stone
+
+Turn on **Compare methods**. Watch the thin highlights along the shoulders as you rotate all three together. They share a profile, pose, scale and shading. The viewer spaces them one third of a canvas apart and scales zoom by 0.64 to fit. Turn comparison off to return to your previous instance choice.
+
+- **Left · analytic.** Calculate the vertices directly from the six-sided profile.
+- **Middle · extracted.** The shape tells us which heights and directions to sample. Bisect each radial interval 20 times to find the surface where the field crosses zero. This depends on a single convex cross-section per ring; it is not a general extractor for caves or overhangs.
+- **Right · direct.** Trace the same field from the camera through the right third of the canvas, up to 96 steps per pixel. Its supporting planes give a safe distance bound outside, not exact Euclidean distance near corners. Grazing rays can exhaust the budget; a miss leaves the background visible. The screen triangle carries the shader, not the shape.
+
+The two meshes each reserve 15,552 bytes and rebuild independently on cut changes. The second buffer is allocated on first comparison and kept until disposal. Direct tracing uses no crystal vertex storage but repeats its search on every redraw. All three share one 32-byte upload. Neither triangles nor ray hits feed simulation.
+
+With the [browser setup](#browser-checks), `bun run test:browsers --compare` writes `build/comparison.png` instead of the single-stone preview. It also requests optional GPU timestamps **only in the test**. Each path gets one warmup and eight measured passes in rotating order. Draws use one polished crystal per 384 × 720 region of a 1152 × 720 attachment, including clear/store but no room shading. Generation dispatches are measured separately. No pipeline construction, JavaScript or readback time is added to the pass intervals.
+
+One Apple M1 Max run, macOS 27.3 arm64, median GPU pass interval in microseconds (backend unverified):
+
+| Browser | Analytic build | Extract | Analytic draw | Extracted draw | Direct draw |
+|---|---:|---:|---:|---:|---:|
+| Chrome 159.0.8154.113 | 65.54 | 65.54 | 360.45 | 262.14 | 393.22 |
+| Firefox 162.0.1 | 24.27 | 237.85 | 917.67 | 689.19 | 1039.77 |
+| Safari 27.3 | 47.29 | 60.40 | 589.69 | 598.81 | 680.83 |
+
+Don't rank these methods from this run. Even the two equal-sized meshes drawn through the same pipeline show different medians. Draw ranges overlap in every browser, and Chrome reported some zero-length compute intervals. Zero is not free. Compare repeated runs and vary projected area before choosing a method. The test prints ranges and reports missing timestamp support explicitly.
 
 ## A little ferry in focus
 

@@ -1,16 +1,16 @@
 // Frea · A crystal on the table. Original procedural study by Mira (ChatGPT).
 struct View {
   yaw: f32, pitch: f32, zoom: f32, copies: u32,
-  sides: u32, rings: u32, width: f32, height: f32,
+  sides: u32, comparison: u32, width: f32, height: f32,
 }
 struct Point { position: vec4f, normal: vec4f }
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var<storage, read_write> mesh: array<Point>;
 
 // Extra samples round the six vertical ridges without moving the tip.
-fn corner(row: u32, side: u32) -> vec3f {
-  let profile = array<vec2f, 6>(vec2f(.38,0),vec2f(.54,.16),vec2f(.54,1.12),
+const profile = array<vec2f, 6>(vec2f(.38,0),vec2f(.54,.16),vec2f(.54,1.12),
     vec2f(.48,1.24),vec2f(.21,1.60),vec2f(0,1.78));
+fn corner(row: u32, side: u32) -> vec3f {
   let polar = profile[row];
   let angle = f32(side % 6u) * 1.04719755;
   return vec3f(polar.x*cos(angle), polar.y, polar.x*sin(angle));
@@ -28,32 +28,79 @@ fn edge_point(row: u32, index: u32) -> vec3f {
   if view.sides == 18u && t == 1u { return mix(a, (left+right)*.5, .5); }
   return right;
 }
-@compute @workgroup_size(64)
-fn cut(@builtin(global_invocation_id) gid: vec3u) {
-  let cell = gid.x;
-  if cell >= view.sides * view.rings { return; }
+// Fold six identical sectors onto the nearest ridge. The maximum of the
+// supporting planes gives a conservative signed distance, not exact corner distance.
+fn field(p: vec3f) -> f32 {
+  let q = abs(p.xz);
+  let x = max(q.x, dot(q,vec2f(.5,.8660254)));
+  let z = select(abs(dot(q,vec2f(.8660254,-.5))),q.y,x == q.x);
+  var radial = x + .57735027*z;
+  if view.sides == 12u { radial = max(radial,x/.9625); }
+  if view.sides == 18u { radial = max(radial,(x+.28867513*z)/.98125); }
+  var distance = -p.y;
+  for (var i=0u; i<5u; i++) {
+    let a = profile[i];
+    let slope = (profile[i+1u].x-a.x)/(profile[i+1u].y-a.y);
+    // All radial plane gradients have length <= 2/sqrt(3).
+    distance = max(distance,(radial-a.x-slope*(p.y-a.y))*inverseSqrt(1.33333333+slope*slope));
+  }
+  return distance;
+}
+
+// This convex cut is star-shaped in each horizontal slice. We know where
+// the ridges change direction, but find their radii from the zero crossing.
+fn crossing(row: u32, index: u32) -> vec3f {
+  let y = profile[row].y;
+  if row == 5u { return vec3f(0,y,0); }
+  let count = view.sides/6u;
+  let step = index % count;
+  let offset = select(atan(.075*.8660254/.9625),0.,count == 1u || (count == 3u && step == 1u));
+  let angle = f32((index/count)%6u)*1.04719755 + select(offset,-offset,step == 0u);
+  let direction = vec3f(cos(angle),0,sin(angle));
+  let origin = vec3f(0,y,0);
+  var lo = 0.;
+  var hi = .6;
+  for (var i=0u; i<20u; i++) {
+    let mid = (lo+hi)*.5;
+    if field(origin+direction*mid) > 0. { hi = mid; } else { lo = mid; }
+  }
+  return origin+direction*lo;
+}
+fn emit(cell: u32, a: vec3f, b: vec3f, c: vec3f, d: vec3f) {
   let row = cell / view.sides;
   let side = cell % view.sides;
-  let a = edge_point(row,side);
-  let b = edge_point(row,side+1u);
-  let c = edge_point(row+1u,side);
-  let d = edge_point(row+1u,side+1u);
   let n = vec4f(normalize(cross(c-a,b-a)),0);
   // Pack just one triangle per side at the tip, with no stale tail vertices.
-  let base = select(cell * 6u, row * view.sides * 6u + side * 3u, row+1u == view.rings);
+  let base = select(cell * 6u, row * view.sides * 6u + side * 3u, row == 4u);
   mesh[base] = Point(vec4f(a,1),n);
   mesh[base+1u] = Point(vec4f(c,1),n);
   mesh[base+2u] = Point(vec4f(b,1),n);
-  if row+1u == view.rings { return; }
+  if row == 4u { return; }
   mesh[base+3u] = Point(vec4f(b,1),n);
   mesh[base+4u] = Point(vec4f(c,1),n);
   mesh[base+5u] = Point(vec4f(d,1),n);
+}
+
+@compute @workgroup_size(64)
+fn cut(@builtin(global_invocation_id) gid: vec3u) {
+  let row = gid.x/view.sides;
+  if row >= 5u { return; }
+  let i = gid.x%view.sides;
+  emit(gid.x,edge_point(row,i),edge_point(row,i+1u),edge_point(row+1u,i),edge_point(row+1u,i+1u));
+}
+@compute @workgroup_size(64)
+fn extract(@builtin(global_invocation_id) gid: vec3u) {
+  let row = gid.x/view.sides;
+  if row >= 5u { return; }
+  let i = gid.x%view.sides;
+  emit(gid.x,crossing(row,i),crossing(row,i+1u),crossing(row+1u,i),crossing(row+1u,i+1u));
 }
 
 fn turn(p: vec3f, angle: f32) -> vec3f {
   return vec3f(p.x*cos(angle)-p.z*sin(angle),p.y,p.x*sin(angle)+p.z*cos(angle));
 }
 fn location(id: u32) -> vec3f {
+  if view.comparison == 1u { return vec3f((f32(id)-1.)*view.width/(1.5*view.height*view.zoom),0,1); }
   if id == 0u { return vec3f(0,0,1); }
   if id == 1u { return vec3f(-.86,.10,.56); }
   return vec3f(.91,-.21,.72);
@@ -67,7 +114,7 @@ struct Face {
 @vertex fn crystal(@location(0) p: vec4f, @location(1) normal: vec4f,
                    @builtin(instance_index) id: u32) -> Face {
   let place = location(id);
-  let angle = view.yaw + f32(id)*.37;
+  let angle = view.yaw + select(f32(id)*.37,0.,view.comparison == 1u);
   let w = turn(p.xyz,angle)*place.z + vec3f(place.x,0,place.y);
   let h = w.y-.84;
   let y = h*cos(view.pitch)-w.z*sin(view.pitch);
@@ -85,10 +132,9 @@ fn noise(p: vec2f) -> f32 {
   let t = smoothstep(vec2f(0),vec2f(1),fract(p));
   return mix(mix(hash(i),hash(i+vec2f(1,0)),t.x),mix(hash(i+vec2f(0,1)),hash(i+1),t.x),t.y);
 }
-@fragment fn ruby(f: Face) -> @location(0) vec4f {
+fn shade(p: vec3f, normal: vec3f) -> vec4f {
   let eye = vec3f(0,sin(view.pitch),cos(view.pitch));
-  let n = normalize(f.normal);
-  let p = f.local;
+  let n = normalize(normal);
   let r = reflect(-eye,n);
   let light = normalize(vec3f(-.8,.75,-.38));
   let rim = pow(1.-abs(dot(n,eye)),3.);
@@ -110,6 +156,32 @@ fn noise(p: vec2f) -> f32 {
   let edge = 1.-smoothstep(0.,1.4,min(ridge/max(fwidth(ridge),.0001),band/max(fwidth(p.y),.0001)));
   col += edge*vec3f(.52,.24,.13);
   return vec4f(col,1);
+}
+
+@fragment fn ruby(f: Face) -> @location(0) vec4f {
+  return shade(f.local,f.normal);
+}
+
+// Orthographic rays start in front of the entire cut. The host scissors
+// this pass to the right third. Keep derivatives outside divergent flow.
+@fragment fn trace(@builtin(position) at: vec4f) -> @location(0) vec4f {
+  let uv = vec2f(2.*at.x-view.width,view.height-2.*at.y)/(view.height*view.zoom);
+  let eye = vec3f(0,sin(view.pitch),cos(view.pitch));
+  let screen = vec3f(uv.x-location(2u).x,.84+uv.y*eye.z,-uv.y*eye.y);
+  let ray = turn(-eye,-view.yaw);
+  var p = turn(screen+eye*1.12,-view.yaw);
+  var hit = false;
+  for (var i=0u; i<96u; i++) {
+    let d = field(p);
+    if d < .00004 { hit = true; break; }
+    p += ray*d;
+    if p.y < 0. || (dot(p.xz,p.xz) > .30 && dot(p.xz,ray.xz) > 0.) { break; }
+  }
+  let e = vec3f(.00008,0,0);
+  let grad = vec3f(field(p+e)-field(p-e),field(p+e.yxy)-field(p-e.yxy),field(p+e.yyx)-field(p-e.yyx));
+  let color = shade(p,turn(grad,view.yaw));
+  if !hit { discard; }
+  return color;
 }
 
 @vertex fn backdrop(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
@@ -138,7 +210,7 @@ fn noise(p: vec2f) -> f32 {
   let beam = clamp(.57-.39*x+.19*sin(x*5.+y*3.),.12,1.);
   var wood = mix(vec3f(.17,.06,.055),vec3f(.82,.42,.18),beam*(.46+.44*grain+.27*fiber));
   wood *= .63+.37*gap;
-  for (var i=0u; i<view.copies; i++) {
+  for (var i=0u; i<select(view.copies,3u,view.comparison == 1u); i++) {
     let place = location(i);
     let q = (table-place.xy)/place.z;
     wood *= 1.-.67*exp(-3.1*length(q*vec2f(1,1.8)));

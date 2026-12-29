@@ -6,7 +6,7 @@ test('the offline crystal selects its own shader without the village or a networ
   expect(result.outputs).toHaveLength(1)
   const bundled = await result.outputs[0].text()
   expect(bundled).toContain('fn cut(')
-  expect(bundled).toContain('fn ruby(')
+  for (const name of ['ruby', 'field', 'extract', 'trace']) expect(bundled).toContain(`fn ${name}(`)
   expect(bundled).not.toMatch(/WebAssembly|fetch\(|TiltShift|frustumPlanes/)
   expect(result.outputs[0].size).toBeLessThan(32768)
 })

@@ -208,12 +208,36 @@ async function crystal_checks(device) {
       const first = await frame()
       const middle = (height / 2 * width + width / 2) * 4
       check(first[middle] > first[middle + 1] + 50 && first[middle + 3] === 255, 'missing ruby center')
+      const compare = async () => {
+        view.compare = true
+        const pixels = await frame()
+        const stride = width / 3
+        // The central body of the analytic cut is inside every silhouette
+        // at these poses. Compare corresponding samples, not the sunset.
+        let similar = 0, total = 0
+        for (let y = Math.floor(height * .48); y < height * .64; y++) {
+          for (let x = Math.floor(stride * .35); x < stride * .65; x++) {
+            const at = (y * width + x) * 4
+            for (const column of [1, 2]) {
+              const other = at + column * stride * 4
+              check(pixels[other] > pixels[other+1] + 40, 'missing comparison crystal')
+              if (Math.abs(pixels[at] - pixels[other]) < 12) similar++
+              total++
+            }
+          }
+        }
+        check(similar > total * .94, 'comparison facets differ')
+        return pixels
+      }
       if (width === 1152) {
         const preview = document.createElement('canvas')
         preview.width = width
         preview.height = height
         preview.getContext('2d').putImageData(new ImageData(first, width, height), 0, 0)
         window.crystal_preview = preview
+        const comparison = preview.cloneNode()
+        comparison.getContext('2d').putImageData(new ImageData(await compare(), width, height), 0, 0)
+        window.comparison_preview = comparison
       } else {
         view.copies = 3
         const triple = await frame()
@@ -237,6 +261,20 @@ async function crystal_checks(device) {
           if (i % 8 === 7) await device.queue.onSubmittedWorkDone()
         }
         check((await frame()).every((v, i) => v === first[i]), 'crystal recovery')
+        for (const sides of [18, 6, 12, 18]) {
+          view.sides = sides
+          const base = await compare()
+          view.yaw += .35
+          check((await compare()).some((v,i) => v !== base[i]), 'comparison did not rotate')
+          view.yaw = initial_view().yaw
+        }
+        check(crystal.extractions === 4, 'unexpected field rebuild')
+        for (let i = 0; i < 24; i++) {
+          crystal.draw(target, { ...view, compare: i % 2 === 0, sides: i % 3 ? 12 : 6, pitch: i % 2 ? .12 : .8 })
+          if (i % 6 === 5) await device.queue.onSubmittedWorkDone()
+        }
+        view.compare = false
+        check((await frame()).every((v,i) => v === first[i]), 'comparison reset failed')
       }
     } finally {
       crystal.dispose()
@@ -249,10 +287,75 @@ async function crystal_checks(device) {
   return performance.now() - start
 }
 
-async function graphics() {
+// White-box measurement on a disposable, already drawn comparison scene.
+// Reuse its actual pipelines and bindings; never enable timestamps in the viewer.
+async function crystal_timings(device) {
+  const target = device.createTexture({ size: [1152, 720], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT })
+  const scene = new Crystal(device, 'rgba8unorm', 1152, 720)
+  const rounds = 9, paths = 5, count = rounds * paths * 2
+  const queries = device.createQuerySet({ type: 'timestamp', count })
+  const result = device.createBuffer({ size: count * 8, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC })
+  const read = device.createBuffer({ size: count * 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ })
+  try {
+    const view = { ...initial_view(), compare: true }
+    scene.draw(target, view)
+    const encoder = device.createCommandEncoder()
+    const color = target.createView(), depth = scene.depth.createView()
+    for (let round = 0; round < rounds; round++) {
+      // Rotate order to avoid always charging the same path for the first pass.
+      for (let j = 0; j < paths; j++) {
+        const path = (round + j) % paths
+        const index = (round * paths + path) * 2
+        const timestampWrites = { querySet: queries, beginningOfPassWriteIndex: index, endOfPassWriteIndex: index + 1 }
+        if (path < 2) {
+          const pass = encoder.beginComputePass({ timestampWrites })
+          pass.setPipeline(path ? scene.extractor : scene.cutter)
+          pass.setBindGroup(0, path ? scene.extraction : scene.cutting)
+          pass.dispatchWorkgroups(Math.ceil(view.sides * 5 / 64))
+          pass.end()
+          continue
+        }
+        const pass = encoder.beginRenderPass({ timestampWrites,
+          colorAttachments: [{ view: color, loadOp: 'clear', storeOp: 'store' }],
+          depthStencilAttachment: { view: depth, depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'discard' },
+        })
+        pass.setScissorRect((path - 2) * 384, 0, 384, 720)
+        if (path === 4) {
+          pass.setPipeline(scene.tracer)
+          pass.setBindGroup(0, scene.tracing)
+          pass.draw(3)
+        } else {
+          pass.setPipeline(scene.stone)
+          pass.setBindGroup(0, scene.facets)
+          pass.setVertexBuffer(0, path === 2 ? scene.mesh : scene.extracted)
+          pass.draw(view.sides * 27, 1, 0, path - 2)
+        }
+        pass.end()
+      }
+    }
+    encoder.resolveQuerySet(queries, 0, count, result, 0)
+    encoder.copyBufferToBuffer(result, 0, read, 0, count * 8)
+    device.queue.submit([encoder.finish()])
+    await read.mapAsync(GPUMapMode.READ)
+    const stamps = new BigUint64Array(read.getMappedRange())
+    return Array.from({ length: paths }, (_, path) => Array.from({ length: rounds - 1 }, (_, sample) => {
+      const at = ((sample + 1) * paths + path) * 2
+      return Number(stamps[at + 1] - stamps[at]) / 1000
+    }))
+  } finally {
+    read.destroy()
+    result.destroy()
+    queries.destroy()
+    scene.dispose()
+    target.destroy()
+  }
+}
+
+async function graphics(measure) {
   const adapter = await navigator.gpu?.requestAdapter()
   check(adapter, 'WebGPU adapter unavailable')
-  const device = await adapter.requestDevice()
+  const timed = measure && adapter.features.has('timestamp-query')
+  const device = await adapter.requestDevice({ requiredFeatures: timed ? ['timestamp-query'] : [] })
   try {
     const failure = await Block.init('missing', undefined).then(() => '', error => error.message)
     check(failure === 'Block requires an initialized GPU device', 'device diagnostic')
@@ -267,11 +370,12 @@ async function graphics() {
     }
     const focus_ms = await focus_checks(device)
     const crystal_ms = await crystal_checks(device)
+    const gpu_us = timed ? await crystal_timings(device) : null
     check(!await device.popErrorScope(), 'WebGPU validation error')
-    return { samples, focus_ms, crystal_ms }
+    return { samples, focus_ms, crystal_ms, gpu_us }
   } finally {
     device.destroy()
   }
 }
 
-window.run_checks = async () => ({ rows: await histories(), ...await graphics() })
+window.run_checks = async measure => ({ rows: await histories(), ...await graphics(measure) })
