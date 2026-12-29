@@ -1,0 +1,90 @@
+// Frea · Evening below the ridge. Original procedural study by Mira (ChatGPT).
+struct Camera { x: f32, z: f32, yaw: f32, inspect: f32 }
+@group(0) @binding(3) var<uniform> camera: Camera;
+fn eye_position() -> vec3f { return vec3f(camera.x,1.32,camera.z); }
+fn depth_at(z: f32) -> f32 { return clamp(1.-.08/max(z,.08),0.,.99999); }
+fn overlook(p: vec3f) -> vec3f {
+  let q = turn(p-eye_position(),camera.yaw);
+  return vec3f(q.x,.995037*q.y+.099504*q.z,.995037*q.z-.099504*q.y);
+}
+struct Gem {
+  @builtin(position) clip: vec4f,
+  @location(0) point: vec3f,
+  @location(1) normal: vec3f,
+  @location(2) @interpolate(flat) id: f32,
+  @location(3) distance: f32,
+}
+@vertex fn mineral(@location(0) vertex: vec4f, @location(1) normal: vec4f,
+                   @location(2) place: vec4f, @location(3) pose: vec4f) -> Gem {
+  let world = place.xyz+turn(vertex.xyz,pose.x)*place.w;
+  let p = overlook(world);
+  return Gem(vec4f(p.x*.875,p.y*1.4,p.z-.08,p.z),vertex.xyz,turn(normal.xyz,pose.x+camera.yaw),pose.y,p.z);
+}
+fn mist(c: vec3f, t: f32) -> vec3f {
+  return mix(c,vec3f(.52,.31,.38),1.-exp(-.0027*t*t));
+}
+@fragment fn ember(g: Gem) -> @location(0) vec4f {
+  let glow = .22+.23*g.point.y;
+  let color = shade(g.point,vec3f(g.normal.xy,-g.normal.z)).rgb;
+  let c = color*vec3f(.97,.7,1.05)+vec3f(.38,.042,.04)*glow;
+  return vec4f(mist(c,g.distance),select(1.,g.id/255.,camera.inspect>0.));
+}
+fn rock(p: vec2f) -> f32 {
+  return .53*noise(p)+.27*noise(p*2.23)+.14*noise(p*5.1)+.06*noise(p*13.7);
+}
+// Bounded visual relief; never a collision or navigation query.
+fn void_space(p: vec3f) -> f32 {
+  let seam = noise(vec2f(p.z*.68+sign(p.x)*3.,p.y*.54));
+  let wall = 3.86-abs(p.x)-seam*.84-.12*p.y;
+  let ceiling = 5.65-p.y-.165*p.x*p.x-noise(p.xz*.59)*.65;
+  return min(min(wall,ceiling),min(19.-p.z,p.z+5.));
+}
+struct RockPixel { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
+@fragment fn grotto(@builtin(position) at: vec4f) -> RockPixel {
+  let uv = vec2f(at.x-576.,360.-at.y)/504.;
+  let dir = normalize(turn(vec3f(uv.x,.995037*uv.y-.099504,.995037+.099504*uv.y),-camera.yaw));
+  let eye = eye_position();
+  let floor_t = select(32.,-1.32/min(dir.y,-.0001),dir.y<0.);
+  var t = 0.;
+  for (var i=0u; i<48u; i++) {
+    let step = void_space(eye+dir*t);
+    if step < .004 || t >= floor_t { break; }
+    t += step*.65;
+  }
+  let floor_hit = floor_t <= t;
+  t = min(t,floor_t);
+  let p = eye+dir*t;
+  let shaft = vec2f(p.x-.42*p.y+.88,p.z-.29*p.y-5.8);
+  let lip = length(shaft*vec2f(.72,.5)) + .79*(rock(p.xz*2.)-.5) + .19*(noise(p.xz*12.)-.5);
+  let opening = p.y>4. && lip<1.;
+  let light = exp(-.24*dot(shaft,shaft));
+  let wall_uv = select(vec2f(p.z+sign(p.x)*7.,p.y),p.xz,p.y>3.9 || floor_hit);
+  let worn = rock(wall_uv*vec2f(1.2,2.2));
+  let strata = rock(vec2f(wall_uv.x*.72,wall_uv.y*6.+worn*2.));
+  let grit = noise(wall_uv*110.);
+  let ledge = smoothstep(.34,.51,strata)*(.38+.62*worn);
+  var c = mix(vec3f(.042,.034,.083),vec3f(.37,.30,.41),ledge)*(.56+.47*grit);
+  let red = exp(-1.65*abs(abs(p.x)-2.23)-1.1*p.y)*(.55+.45*cos((p.z-.5)*1.9634954));
+  c += vec3f(.86,.048,.076)*red*(.6+ledge);
+  c += vec3f(1.,.59,.23)*light*(.36+ledge);
+  if floor_hit {
+    let pool = length((p.xz-vec2f(.35,4.7))*vec2f(.70,.31))+.19*worn;
+    let ripples = noise(p.xz*vec2f(8.,58.));
+    let streak = pow(max(0.,1.-abs(p.x+.57+(ripples-.5)*.68)),4.);
+    let water = vec3f(.046,.13,.19)+vec3f(1.,.62,.24)*(.1+streak)*(.44+ripples)+vec3f(.74,.04,.11)*red;
+    c = mix(c,water,1.-smoothstep(1.,1.035,pool));
+    c += vec3f(.28,.18,.12)*(1.-smoothstep(.0,.035,abs(pool-1.02)));
+  }
+  if p.y>4. { c += vec3f(.95,.39,.09)*exp(-8.*abs(lip-1.)); }
+  if opening { c = mix(vec3f(1.4,1.06,.73),vec3f(1.1,.58,.23),smoothstep(.35,1.,lip)); }
+  // Integrate a few translucent bands along the visible part of the ray.
+  var dust = 0.;
+  for (var j=0u; j<12u; j++) {
+    let q = eye+dir*t*(f32(j)+hash(at.xy))/12.;
+    let beam = vec2f(q.x-.42*q.y+.88,q.z-.29*q.y-5.8);
+    dust += exp(-.62*dot(beam,beam))*(.28+.84*noise(beam*vec2f(5.,1.4)));
+  }
+  c = mist(c,t)+vec3f(1.,.66,.32)*dust*t*.024;
+  c *= 1.-.14*dot(uv,uv);
+  return RockPixel(vec4f(c,select(1.,0.,camera.inspect>0.)),depth_at(overlook(p).z));
+}

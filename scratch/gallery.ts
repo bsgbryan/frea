@@ -8,34 +8,27 @@ export type FamilyView = ReturnType<typeof family_view>
 
 type Slot = { mesh: GPUBuffer, shape: GPUBuffer, bindings: GPUBindGroup, key: number }
 
-export class Gallery {
-  private readonly uniforms: GPUBuffer
-  private readonly depth: GPUTexture
+export const crystal_source = crystal + '\n' + gallery
+export const crystal_layout: GPUVertexBufferLayout = { arrayStride: 32, attributes: [
+  { shaderLocation: 0, offset: 0, format: 'float32x4' }, { shaderLocation: 1, offset: 16, format: 'float32x4' },
+] }
+
+export class Cuts {
+  readonly uniforms: GPUBuffer
   private readonly cutter: GPUComputePipeline
-  private readonly room: GPURenderPipeline
-  private readonly stone: GPURenderPipeline
-  private readonly facets: GPUBindGroup
   private readonly slots: Slot[] = []
   private readonly values = new Float32Array(12)
   private readonly integers = new Uint32Array(this.values.buffer)
   private readonly cut = new Float32Array(4)
   private disposed = false
 
-  constructor(private device: GPUDevice, private format: GPUTextureFormat) {
-    const module = device.createShaderModule({ code: crystal + '\n' + gallery })
+  constructor(private device: GPUDevice, module: GPUShaderModule) {
     this.cutter = device.createComputePipeline({ layout: 'auto', compute: { module, entryPoint: 'build_family' } })
     this.uniforms = device.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
-    this.depth = device.createTexture({ size: [1152,720], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT })
-    const render = (entryPoint: string, fragment: string, buffers: GPUVertexBufferLayout[]) =>
-      device.createRenderPipeline({ layout: 'auto', vertex: { module, entryPoint, buffers },
-        fragment: { module, entryPoint: fragment, targets: [{ format }] },
-        depthStencil: { format: 'depth24plus', depthCompare: 'less', depthWriteEnabled: true } })
-    this.room = render('backdrop', 'velvet', [])
-    this.stone = render('specimen', 'ruby', [{ arrayStride: 32, attributes: [
-      { shaderLocation: 0, offset: 0, format: 'float32x4' }, { shaderLocation: 1, offset: 16, format: 'float32x4' },
-    ] }])
-    this.facets = device.createBindGroup({ layout: this.stone.getBindGroupLayout(0),
-      entries: [{ binding: 0, resource: { buffer: this.uniforms } }] })
+  }
+
+  mesh(index: number) {
+    return this.slots[index].mesh
   }
 
   private reserve(count: number) {
@@ -53,9 +46,8 @@ export class Gallery {
     }
   }
 
-  draw(target: GPUTexture, view: FamilyView) {
+  prepare(encoder: GPUCommandEncoder, view: FamilyView) {
     if (this.disposed) throw new Error('Gallery disposed')
-    if (target.width !== 1152 || target.height !== 720 || target.format !== this.format) throw new Error('Invalid gallery target')
     const { profiles, separate, edited, angle, sides } = view
     if (![1,4,16].includes(profiles) || ![6,12,18].includes(sides) || !Number.isFinite(angle) ||
         typeof separate !== 'boolean' || typeof edited !== 'boolean') throw new Error('Invalid family')
@@ -67,7 +59,6 @@ export class Gallery {
     this.integers[8] = this.integers[9] = 4
     const queue = this.device.queue
     queue.writeBuffer(this.uniforms, 0, this.values)
-    const encoder = this.device.createCommandEncoder()
     let compute: GPUComputePassEncoder | undefined
     let rebuilt = 0
     for (let i = 0; i < meshes; i++) {
@@ -90,6 +81,45 @@ export class Gallery {
       rebuilt++
     }
     compute?.end()
+    return { meshes, rebuilt, bytes: meshes * stone_bytes, uploaded: 48 + rebuilt * 16 }
+  }
+
+  dispose() {
+    if (this.disposed) return
+    this.disposed = true
+    this.reserve(0)
+    this.uniforms.destroy()
+  }
+}
+
+export class Gallery {
+  private readonly cuts: Cuts
+  private readonly depth: GPUTexture
+  private readonly room: GPURenderPipeline
+  private readonly stone: GPURenderPipeline
+  private readonly facets: GPUBindGroup
+  private disposed = false
+
+  constructor(private device: GPUDevice, private format: GPUTextureFormat) {
+    const module = device.createShaderModule({ code: crystal_source })
+    this.cuts = new Cuts(device, module)
+    this.depth = device.createTexture({ size: [1152,720], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT })
+    const render = (entryPoint: string, fragment: string, buffers: GPUVertexBufferLayout[]) =>
+      device.createRenderPipeline({ layout: 'auto', vertex: { module, entryPoint, buffers },
+        fragment: { module, entryPoint: fragment, targets: [{ format }] },
+        depthStencil: { format: 'depth24plus', depthCompare: 'less', depthWriteEnabled: true } })
+    this.room = render('backdrop', 'velvet', [])
+    this.stone = render('specimen', 'ruby', [crystal_layout])
+    this.facets = device.createBindGroup({ layout: this.stone.getBindGroupLayout(0),
+      entries: [{ binding: 0, resource: { buffer: this.cuts.uniforms } }] })
+  }
+
+  draw(target: GPUTexture, view: FamilyView) {
+    if (this.disposed) throw new Error('Gallery disposed')
+    if (target.width !== 1152 || target.height !== 720 || target.format !== this.format) throw new Error('Invalid gallery target')
+    const encoder = this.device.createCommandEncoder()
+    const result = this.cuts.prepare(encoder, view)
+    const { meshes } = result
     const pass = encoder.beginRenderPass({
       colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store' }],
       depthStencilAttachment: { view: this.depth.createView(), depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'discard' },
@@ -100,19 +130,18 @@ export class Gallery {
     pass.setBindGroup(0, this.facets)
     const copies = 16 / meshes
     for (let i = 0; i < meshes; i++) {
-      pass.setVertexBuffer(0, this.slots[i].mesh)
-      pass.draw(sides * 27, copies, 0, i * copies)
+      pass.setVertexBuffer(0, this.cuts.mesh(i))
+      pass.draw(view.sides * 27, copies, 0, i * copies)
     }
     pass.end()
-    queue.submit([encoder.finish()])
-    return { meshes, rebuilt, bytes: meshes * stone_bytes, uploaded: 48 + rebuilt * 16 }
+    this.device.queue.submit([encoder.finish()])
+    return result
   }
 
   dispose() {
     if (this.disposed) return
     this.disposed = true
-    this.reserve(0)
-    this.uniforms.destroy()
+    this.cuts.dispose()
     this.depth.destroy()
   }
 }

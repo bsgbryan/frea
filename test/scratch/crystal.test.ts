@@ -1,5 +1,15 @@
 import { expect, test } from 'bun:test'
 
+test('the cavern reuses the family shader without the browser harness', async () => {
+  const result = await Bun.build({ entrypoints: ['scratch/cavern.ts'], target: 'browser', format: 'iife', loader: { '.wgsl': 'text' } })
+  expect(result.success).toBe(true)
+  expect(result.outputs).toHaveLength(1)
+  const bundled = await result.outputs[0].text()
+  for (const name of ['build_family', 'mineral', 'grotto', 'ember']) expect(bundled).toContain(`fn ${name}(`)
+  expect(bundled).not.toMatch(/WebAssembly|fetch\(|resolveQuerySet|cavern_checks/)
+  expect(result.outputs[0].size).toBeLessThan(49152)
+})
+
 test('the offline gallery selects the shared cutter without the test harness', async () => {
   const result = await Bun.build({ entrypoints: ['scratch/gallery.ts'], target: 'browser', format: 'iife', loader: { '.wgsl': 'text' } })
   expect(result.success).toBe(true)

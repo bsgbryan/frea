@@ -1,4 +1,5 @@
 import { Crystal, initial_view, deformation, grid } from '../scratch/crystal.ts'
+import { Cavern, entrance, snapshot, walk } from '../scratch/cavern.ts'
 import { Gallery, family_view } from '../scratch/gallery.ts'
 import TiltShift from '../src/Xenon/TiltShift.ts'
 import { captain_study } from '../scratch/captain.ts'
@@ -505,6 +506,61 @@ async function gallery_checks(device) {
   return performance.now()-start
 }
 
+async function cavern_checks(device) {
+  const start = performance.now()
+  const format = navigator.gpu.getPreferredCanvasFormat()
+  const scene = new Cavern(device,format)
+  const camera = entrance()
+  const target = device.createTexture({ size: [1152,720], format, usage: GPUTextureUsage.RENDER_ATTACHMENT })
+  function reject(view, message) {
+    try { scene.draw(target, view) } catch (e) { check(e.message === message, 'wrong cave diagnostic'); return }
+    throw new Error('missing cave diagnostic')
+  }
+  try {
+    for (const bad of [{z:17},{x:1},{yaw:Infinity},{sides:0}]) reject({...camera,...bad},'Invalid cavern view')
+    for (let i=0; i<200; i++) walk(camera,.32,-.22,0)
+    check(camera.x === -.86 && camera.z === 16, 'walk escaped path')
+    Object.assign(camera,entrance())
+    const first = await snapshot(device,scene,camera)
+    check(first.rebuilt === 4 && first.uploaded === 128+32*first.submitted, 'wrong cavern upload')
+    const visible = first.coverage.slice(1).filter(n => n > 0).length
+    check(visible > 12 && visible <= first.submitted && first.coverage[0] > 100000, 'missing crystal beds')
+    const canvas = document.createElement('canvas')
+    canvas.width = 1152
+    canvas.height = 720
+    const rgba = first.pixels.slice()
+    for (let i=0; i<rgba.length; i+=4) {
+      if (format === 'bgra8unorm') [rgba[i],rgba[i+2]] = [rgba[i+2],rgba[i]]
+      rgba[i+3] = 255
+    }
+    canvas.getContext('2d').putImageData(new ImageData(rgba,1152,720),0,0)
+    window.cavern_preview = canvas
+    let skipped = 0
+    for (const [x,z,yaw] of [[0,-2.2,0],[.86,4,.73],[-.86,16,Math.PI],[0,16,0],[0,-3,Math.PI]]) {
+      const pose = { ...camera, x,z,yaw }
+      const actual = await snapshot(device,scene,pose)
+      const all = await snapshot(device,scene,pose,false)
+      check(!actual.rebuilt && all.submitted === 60 && actual.pixels.every((v,i) => v === all.pixels[i]), 'culling changed pixels')
+      skipped += 60 - actual.submitted
+    }
+    check(skipped > 60, 'no work skipped')
+    const sharp = await snapshot(device,scene,{...camera,sides:6})
+    check(sharp.rebuilt === 4 && sharp.pixels.some((v,i) => v !== first.pixels[i]), 'unchanged cave detail')
+    for (let i=0; i<24; i++) {
+      scene.draw(target,{ ...camera, z:i*.65, sides:i%2 ? 12 : 18, yaw:i*.19 })
+      if (i%4 === 3) await device.queue.onSubmittedWorkDone()
+    }
+    const restored = await snapshot(device,scene,camera)
+    check(restored.pixels.every((v,i) => v === first.pixels[i]), 'cave reset mismatch')
+    return [performance.now()-start,visible,first.submitted,skipped]
+  } finally {
+    scene.dispose()
+    scene.dispose()
+    target.destroy()
+    reject(camera,'Cavern disposed')
+  }
+}
+
 async function graphics(measure) {
   const adapter = await navigator.gpu?.requestAdapter()
   check(adapter, 'WebGPU adapter unavailable')
@@ -525,13 +581,14 @@ async function graphics(measure) {
     const focus_ms = await focus_checks(device)
     const crystal_ms = await crystal_checks(device)
     const gallery_ms = await gallery_checks(device)
+    const cave = await cavern_checks(device)
     const gpu_us = timed ? [] : null
     if (timed) {
       const cases = measure === 'area' ? [[1,400],[4,200],[16,100],[64,50],[256,25],[1,400]] : measure === 'handful' ? [[1,12],[10,12],[100,12],[1000,12],[10,48],[10,96],[10,12]] : [[0,40]]
       for (const [population, pixels] of cases) gpu_us.push(await crystal_timings(device, population, pixels))
     }
     check(!await device.popErrorScope(), 'WebGPU validation error')
-    return { samples, focus_ms, crystal_ms, gallery_ms, gpu_us, coverage: window.coverage }
+    return { samples, focus_ms, crystal_ms, gallery_ms, cave, gpu_us, coverage: window.coverage }
   } finally {
     device.destroy()
   }

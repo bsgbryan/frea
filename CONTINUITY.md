@@ -4,6 +4,8 @@ Does the captain know about the bridge because the camera can see it? No. The ho
 
 ## Where to resume
 
+**Evening below the ridge · 2026-12-29.** `bun run cavern` and `open scratch/cavern.html`. [Evidence and limits](CRYSTALS.md#evening-below-the-ridge) cover the shared cuts from `06a8750`, movement, ID inspection, culling control and three-browser validation. No automatic tuning or host bridge. Next consider resident transforms versus repacking for the same path. Use `FREA_LEGION_FIXTURE` with an independently built, trusted `31231cd` tree when the sibling fixture has moved on.
+
 **Family study:** [Sixteen stones](CRYSTALS.md#a-family-of-crystals) extend `d809d6e`. Distinguish one shared profile edit from edits to individual instances. Do not infer field support for asymmetric cuts.
 
 **2026-12-29:** Follow the [crystal investigation log](CRYSTALS.md) for the durable measurements and next experiments. The equal-area sweep passed in the three browsers below. Differences between repeats rule out choosing a threshold from one run.

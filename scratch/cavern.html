@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frea · Evening below the ridge</title>
+<style>
+  * {box-sizing:border-box} body {margin:auto;max-width:1200px;padding:20px;color:#fff0de;background:#0d0b19;font:16px/1.5 system-ui}
+  small,output,a {color:#ffcd92} small {letter-spacing:.21em} h1 {font:normal clamp(26px,4vw,48px) Georgia,serif;margin:.2em 0}
+  canvas {width:100%;display:block;border-radius:12px;background:#181124;touch-action:none;cursor:grab} canvas:focus {outline:2px solid #ffc782}
+  section {display:flex;flex-wrap:wrap;gap:10px;margin:14px 0;align-items:center}
+  select,button {font:inherit;background:#33243e;border:1px solid #ad788a;color:inherit;padding:5px 11px;border-radius:8px}
+  #counts {columns:3;white-space:pre-line;font:14px/1.6 monospace} @media(max-width:640px){#counts{columns:1}}
+</style>
+<small>FREA · STUDY 03</small>
+<h1>Evening below the ridge</h1>
+<canvas id="cave" width="1152" height="720" tabindex="0" aria-label="Crystal cavern. Focus here and use WASD to walk, left or right arrows to turn."></canvas>
+<section>
+  <button id="back">Back</button><button id="forward">Walk</button><button id="left">Turn left</button><button id="right">Turn right</button>
+  <label>Facets <select id="detail"><option value="6">Sharp</option><option value="12">Beveled</option><option selected value="18">Polished</option></select></label>
+  <button id="home">Entrance</button><button id="inspect">Inspect this view</button>
+</section>
+<output id="status">Waiting for WebGPU…</output>
+<p>Focus the picture and use WASD to walk. Drag or use ← → to look around. The path stays between the crystal beds. Inspection takes one snapshot; moving clears it.</p>
+<div id="counts"></div>
+<script src="../build/cavern.js"></script>
+</html>

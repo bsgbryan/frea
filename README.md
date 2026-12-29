@@ -94,6 +94,15 @@ The repeat isn't identical. Even the two mesh controls differ. Inspect the print
 
 Run `bun run gallery` then `open scratch/gallery.html`. Turn sixteen rubies, try one, four or sixteen profiles and toggle **Separate mesh per stone**. Watch the vertex bytes rather than the picture. Now change the first profile. Which stones changed, and how many meshes had to be rebuilt? See [the family results](CRYSTALS.md#a-family-of-crystals). `bun run test:browsers --family` captures `build/family.png` from Chrome after the offscreen checks.
 
+### Evening below the ridge
+
+```sh
+bun run cavern
+open scratch/cavern.html
+```
+
+Focus the picture. **WASD** walks the central path, **← →** or a drag turns, and **Entrance** restores the starting view. Try changing **Facets** near a cluster. **Inspect this view** lists each visible ruby, shared cut and final pixel count. Move and the list clears. Compare submitted stones with visible ones: a camera can point straight at a stone hidden behind another. [Read the cavern experiment](CRYSTALS.md#evening-below-the-ridge) before interpreting the counters. No server required; `bun run test:browsers --cavern` captures the entrance in `build/cavern.png` with the browser prerequisites below.
+
 ## A little ferry in focus
 
 Look at the badge on the captain’s hat, then at the cottages on the far bank. The same image is sharp in one place and soft in the other. With the [browser setup](#browser-checks) below, run `bun run test:browsers --preview` to render the [procedural study](scratch/captain.ts) through [Xenon’s tilt-shift pass](src/Xenon/README.md#tilt-shift). This writes or replaces `build/captain.png` locally from Chrome’s GPU readback. The illustration is a camera experiment, **not** the live 3D world. No Legion state drives the picture.
@@ -109,7 +118,7 @@ Setup for macOS (tested on 27.3 arm64, Python 3.13.3):
 1. Install the three browsers in `/Applications`. Enable Safari’s **Allow Remote Automation**, authorize SafariDriver if prompted, and leave Safari closed for its first automated launch. The runner never quits a personal browser.
 2. In Frea, run `python3 -m venv .browser-tools` and `.browser-tools/bin/python -m pip install selenium==4.55.0`. This downloads development tools. Install matching `chromedriver` and `geckodriver` executables in `.browser-tools/bin/` from their official distributions. SafariDriver comes with macOS. No drivers are fetched by the test.
 3. In a trusted sibling `legion` checkout at `31231cd`, run `make test_world`. The test reads `WORLD.md`, checks the full verification artifact against its reviewed digest and rejects the silent profile as a negative control. If bytes differ, check the revision and Rust toolchain before reviewing any new pin.
-4. Back in Frea, run `bun run test:browsers`. If the sibling checkout has moved on, set `FREA_LEGION_FIXTURE` to the root of a separate trusted `31231cd` checkout built as above. The same oracle, digest and negative control apply. A temporary loopback server serves only the test and crystal pages, their bundles, the worker and the full probe. No scratch server or TLS files required.
+4. Back in Frea, run `bun run test:browsers`. If the sibling checkout has moved on, set `FREA_LEGION_FIXTURE` to the root of a separate trusted `31231cd` checkout built as above. The same oracle, digest and negative control apply. A temporary loopback server serves only the test and study pages, their bundles, the worker and the full probe. No scratch server or TLS files required.
 
 Use `bun run test:browsers --crystal` to write or replace `build/crystal.png` from Chrome’s GPU readback. With or without the flag, each browser checks crystal pixels at 192 × 120 and 1152 × 720, mesh reuse, recovery after 48 stress draws, disposal and the viewer controls. The 30-second crystal watchdog covers setup through disposal, including readbacks, not the separate controls check.
 
