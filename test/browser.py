@@ -1150,6 +1150,129 @@ def somewhere(session: BrowserSession, name: str) -> None:
     print(name,version,'journey only: PASS, 60 stance redraw requests (ms)',timing(result,3000,'Redraw budget'))
 
 
+def place(session: BrowserSession, name: str) -> None:
+    capabilities = session.capabilities
+    if not is_record(capabilities) or not isinstance(version := capabilities.get('browserVersion'), str):
+        raise ValueError('Missing browser version')
+    session.set_page_load_timeout(10)
+    session.set_script_timeout(18)
+    session.get((ROOT / 'build/place-test.html').as_uri())
+    for width, height in [(1100,760),(780,510)]:
+        session.set_window_size(width,height)
+        fit = session.execute_async_script('''
+          const done=arguments[0]
+          requestAnimationFrame(()=>requestAnimationFrame(()=>{
+            const r=document.querySelector('canvas').getBoundingClientRect(), root=document.documentElement
+            done(root.scrollHeight<=innerHeight && root.scrollWidth<=innerWidth && r.height>=100 &&
+              Math.abs(r.width/r.height-2)<.01 && document.querySelector('p').getBoundingClientRect().bottom<=innerHeight)
+          }))
+        ''')
+        require(fit is True, 'Authored page did not fit')
+    result = session.execute_async_script('''
+      const done=arguments[0], c=document.querySelector('canvas'), el=id=>document.getElementById(id)
+      if(el('bridge') || !el('story').hidden || el('story').options.length!==1) return done('wrong controls')
+      const start=performance.now()
+      for(let i=0;i<6;i++) el('again').click()
+      let startup=0, walking=false
+      function frame(){
+        const elapsed=performance.now()-start, s=c.evening
+        if(!s || elapsed>14000 || el('state').value.includes('unavailable')) return done('startup or arrival')
+        if(s.turn>=2 && !startup) startup=elapsed
+        if(s.current?.status===1) walking=true
+        if(s.turn<122) return requestAnimationFrame(frame)
+        if(!walking || s.current.status!==3 || s.current.feet.join()!=='640,640') return done('wrong journey')
+        const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data
+        let blue=0
+        for(let i=0;i<data.length;i+=4) if(data[i]===117 && data[i+1]===203 && data[i+2]===255) blue++
+        done(blue>40 ? startup : 'missing blue scarf')
+      }
+      requestAnimationFrame(frame)
+    ''')
+    if isinstance(result,str):
+        raise ValueError('Authored page: '+result)
+    print(name,version,'place: PASS, six restarts through two turns (ms)',timing(result,5000,'Startup budget'))
+
+
+def evening(session: BrowserSession, name: str) -> None:
+    capabilities = session.capabilities
+    if not is_record(capabilities) or not isinstance(version := capabilities.get('browserVersion'), str):
+        raise ValueError('Missing browser version')
+    session.set_page_load_timeout(10)
+    session.set_script_timeout(65)
+    session.get((ROOT / 'build/evening.html').as_uri())
+    for width, height in [(830,560),(1100,760),(780,510)]:
+        session.set_window_size(width,height)
+        fit = session.execute_async_script('''
+          const done=arguments[0]
+          requestAnimationFrame(()=>requestAnimationFrame(()=>{
+            const r=document.querySelector('canvas').getBoundingClientRect(), root=document.documentElement
+            done(root.scrollHeight<=innerHeight && root.scrollWidth<=innerWidth && r.height>=100 && Math.abs(r.width/r.height-2)<.01 && document.querySelector('p').getBoundingClientRect().bottom<=innerHeight)
+          }))
+        ''')
+        require(fit is True, 'Evening did not fit resized window')
+    session.find_element('id','sound').click()
+    result = session.execute_async_script('''
+      const done=arguments[0], el=id=>document.getElementById(id), c=document.querySelector('canvas'), ctx=c.getContext('2d')
+      const read=()=>c.evening, next=()=>new Promise(requestAnimationFrame), check=(v,s)=>{if(!v) throw new Error(s)}
+      function select(name){el('story').value=name; el('story').dispatchEvent(new Event('change'))}
+      async function wait(t){
+        const end=performance.now()+14000
+        while(read().turn<t){
+          check(document.hidden===false && performance.now()<end && !el('state').value.includes('unavailable'),el('story').value+' at '+read().turn+': '+el('state').value)
+          await next()
+        }
+        await next()
+        return read()
+      }
+      function eyes(x){
+        const data=ctx.getImageData(x-42,120,94,170).data
+        let mint=0
+        for(let i=0;i<data.length;i+=4) if(data[i]>115 && data[i]<175 && data[i+1]>225 && data[i+2]>195) mint++
+        return mint>35
+      }
+      async function run(){
+        check(c.evening,'no evening study')
+        const WorkerClass=window.Worker
+        try {
+          window.Worker=class {constructor(){throw new Error('unavailable')}}
+          el('again').click();check(el('state').value.includes('unavailable'),'failed startup not reported')
+        } finally {window.Worker=WorkerClass}
+        const start=performance.now()
+        for(let i=0;i<6;i++)el('again').click()
+        select('walk'); await wait(2)
+        const startup=performance.now()-start
+        check(eyes(261),'Nell missing at home')
+        await wait(42);check(read().notes>0 && read().current.status===1,'first note or departure')
+        el('shutter').click();const frames=read().draws, notes=read().notes
+        await wait(121)
+        check(c.hidden && read().draws===frames && read().notes===notes && read().current.status===3,'closed view')
+        el('shutter').click();await next();await next()
+        check(eyes(939) && read().current.feet.join()==='640,640' && read().notes===notes,'return to ledge')
+        select('near');await wait(74)
+        check(eyes(473) && read().current.feet.join()==='200,200' && read().notes>0,'bird destination')
+        select('missed');await wait(43)
+        check(read().notes>0 && read().current.status===0,'heard by visitor only')
+        el('sound').click();check(el('sound').getAttribute('aria-pressed')==='false','mute')
+        select('bank');await wait(82)
+        check(!el('bridge').disabled && read().current.feet.join()==='260,260' && !read().notes,'wait on bank')
+        el('bridge').click();el('bridge').click();await wait(148)
+        check(read().current.status===3 && !read().current.wide && eyes(939),'narrow once and recover')
+        el('detail').selectedIndex=1;el('detail').dispatchEvent(new Event('change'))
+        select('cautious');await wait(124)
+        check(read().current.status===1 && read().current.duration===13,'wary pace')
+        await wait(172);check(read().current.status===3 && eyes(939),'simple view arrival')
+        select('silent');await wait(44)
+        check(read().current.status===0 && read().current.feet.join()==='0,0' && !read().notes,'quiet evening')
+        check(!performance.getEntriesByType('resource').some(r=>r.name.startsWith('http')),'network activity')
+        return startup
+      }
+      run().then(done,e=>done(e.message))
+    ''')
+    if isinstance(result,str):
+        raise ValueError('Evening check failed: '+result)
+    print(name,version,'evening: PASS, six restarts through two live turns (ms)',timing(result,5000,'Startup budget'))
+
+
 def matrix(case: Callable[[BrowserSession, str], None]) -> None:
     failed: list[str] = []
     for name in ['Chrome', 'Firefox', 'Safari']:
@@ -1182,7 +1305,11 @@ def matrix(case: Callable[[BrowserSession, str], None]) -> None:
 
 
 def main() -> None:
-    for study, case in [('foot',foot),('somewhere',somewhere)]:
+    if sys.argv[1:]==['--place']:
+        _ = subprocess.run(['bun','bin/evening.ts','--test-place'],cwd=ROOT,check=True,timeout=20)
+        matrix(place)
+        return
+    for study, case in [('foot',foot),('somewhere',somewhere),('evening',evening)]:
         if '--'+study in sys.argv:
             if sys.argv[1:]!=['--'+study]:
                 raise SystemExit(f'Run --{study} alone; it does not cover the other studies.')

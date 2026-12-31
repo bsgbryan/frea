@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frea · A Window Into Nell’s World</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;height:100dvh;max-width:1440px;padding:12px;background:radial-gradient(ellipse at 50% 22%,#273550,#0a1020 78%);color:#fff3d8;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;font:16px/1.35 system-ui}
+h1{font:normal clamp(22px,4vh,40px) Georgia,serif;letter-spacing:.025em;margin:0}h1 span{color:#ffcb87}main{width:100%;flex:1;min-height:104px;display:grid;place-items:center;container-type:size}canvas{width:min(100cqw,200cqh);height:auto;border-radius:18px;box-shadow:0 10px 42px #0006}main>*{grid-area:1/1}aside{color:#f7d29c;font:italic clamp(15px,3vh,26px) Georgia,serif}
+nav,label{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:7px}label{color:#abd9d4}select,button{cursor:pointer;color:#fff2d5;border:1px solid #577c84;border-radius:20px;background:#183143;padding:6px 13px;font:inherit}button:hover,select:hover{background:#255067}button[aria-pressed=true]{background:#704433;border-color:#ffc27b}button:disabled{opacity:.45;cursor:default}#bridge{border-color:#ffcd87}p{color:#bbd0db;margin:0}output{color:#ffcf8e} :focus-visible{outline:3px solid #ffe7ac;outline-offset:2px}[hidden]{display:none}
+@media(max-height:620px),(max-width:840px){body{padding:4px;gap:4px;font-size:14px}nav{gap:4px}button,select{padding:3px 8px}}
+</style>
+<h1>A Window Into <span>Nell’s World</span></h1>
+<main><canvas width="1200" height="600" aria-label="Nell’s cottage at dusk, a tree by the stream and a ringing hollow on the far bank"></canvas><aside hidden>The evening continues beyond the window…</aside></main>
+<output id="state" aria-live="polite">Finding the river…</output>
+<nav aria-label="Evening controls">
+<select id="story" aria-label="Evening"><option value="walk">The first drop</option><option value="cautious">A wary evening</option><option value="bank">A wide stream</option><option value="near">A little birdsong</option><option value="missed">A missed note</option><option value="silent">A quiet evening</option></select>
+<button id="again">Restart</button><button id="bridge" disabled>Narrow stream</button>
+<button id="sound" aria-pressed="false">Sound off</button>
+<select id="detail" aria-label="Presentation"><option>Full view</option><option>Simple view</option></select>
+<button id="shutter">Close view</button>
+</nav>
+<p>Choose an evening, then watch. Close the view for a few seconds and come back.</p>
+<script src="../build/evening.js"></script>
+</html>

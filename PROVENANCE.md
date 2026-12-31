@@ -6,6 +6,14 @@ Production publication outside GitHub, paid or free, still requires AssemblyScri
 
 At `4aa295a` Mira (ChatGPT) recorded Bryan Maynard’s MVP direction relayed by Ada in `AGENTS.md` and `PROVENANCE.md`. Original guidance only; no change of terms.
 
+## A window into Nell’s world
+
+At `08f2dfd`, Mira (ChatGPT) recorded the remaining Safari observations from Bryan Maynard’s local Page to Place study in `CONTINUITY.md` and `PROVENANCE.md`. Existing documentation only; no runtime, grant or distribution change.
+
+At `08f2dfd` Bryan Maynard approved the local [From Page to Place](README.md#from-page-to-place) milestones; Mira (ChatGPT) extends the pending river illustration, trusted packager and tests in `scratch/{evening,evening-worker,river}.ts`, `bin/evening.ts`, `package.json`, `test/{browser.py,scratch/evening.test.ts}`, `README.md`, `CONTINUITY.md` and `PROVENANCE.md` under the existing Frea decisions. Original changes only; ignored `build/{place,place-test}.html` use the separately built pending Legion `44d5b4f` study `target/drop/{place,place-test}.bin` under the same embedded Legion notice below, local only, no imported source, additional dependency, new grant or distribution.
+
+Bryan Maynard authorized local experimental integration; Mira (ChatGPT) extends the pending `08f2dfd` Frea riverside study in `scratch/{evening.html,evening.ts,evening-worker.ts,window.ts,river.ts,somewhere.ts}`, `bin/{cavern,evening}.ts`, `package.json`, `test/{browser.py,scratch/evening.test.ts}`, `README.md`, `CONTINUITY.md` and this record, using the original `scratch/leg.ts` and locally adapted `scratch/somewhere.ts` artwork under the existing Frea decisions. The ignored `build/evening.html` embeds independently built Legion `target/drop/live-{walk,cautious,bank,near,missed,silent}.wasm` from the pending `44d5b4f` study (Legion MIT OR Apache-2.0, see its PROVENANCE.md and SPECIALIZATION.md); local use only, no vendored source, new dependency, SDK or publication, and review all actual artifacts, notices and toolchain terms before distribution.
+
 ## Somewhere to Be
 
 Bryan Maynard approved constrained two-leg movement, destinations and blocked crossings, and identified feelings as a major influence on Nell’s movement. Mira (ChatGPT) extended the pending `08f2dfd` Frea foot study using its `scratch/leg.ts` solver in `scratch/stride.ts`, `scratch/somewhere.ts`, `scratch/somewhere.html`, `bin/cavern.ts`, `package.json`, `test/scratch/stride.test.ts`, `test/browser.py`, `README.md`, `CONTINUITY.md` and `PROVENANCE.md`; original procedural art and checks, ignored `build/somewhere.html` derivative, existing terms, no third-party material or new licensing boundary.

@@ -31,6 +31,40 @@ The install may contact the package registry. The test checks the eight corners 
 
 **Before running `bun run check` or `bun run test`, preserve anything you need in `compiled/`.** Both delete and regenerate that directory. `check` runs review, compiles AssemblyScript and checks host TypeScript. `test` recompiles and runs the Bun suite. Neither proves a shader drew the right thing. The interactive `bun run frea` also rebuilds and starts a network-facing development server using local TLS files. Don’t use it for these tests or expose it to an untrusted network.
 
+## From Page to Place
+
+Can a sentence change Nell's walk? In a trusted matching Legion checkout, start with `authoring/walk/review.md` → **From Page to Place**. Change “She takes eager steps.” to “She takes wary steps.” in `authoring/walk/resident.md`. Run `make place` in Legion. In Frea run the exact `bun run place` command it prints, then `open build/place.html`. Watch for both feet to settle at 8.5 rather than 6 simulation seconds. The author picks one evening, not a menu of six. Try a red scarf instead of blue. That changes the picture but not the compiled journey.
+
+Use only your own reviewed local build, never a supplied package and hash from an unknown source. The digest covers the visitor choice, color and Wasm together; it checks the handoff, not authorization. The default input is `../legion/target/drop/place.bin` (or set `FREA_LEGION_FIXTURE` to the trusted Legion root). No automatic rebuild, download or pin change. A failure can leave an older HTML file; fix the indicated page or mismatch, rebuild both steps and reload. The existing demo below remains independent.
+
+For reference tests use the original sample pages and `make test_drop` in Legion, then `bun test test/scratch/evening.test.ts` and `bun run test:browsers --place` here. The test uses its own pinned package and `build/place-test.html`; it never overwrites your edition. Check `--evening` and `--somewhere` when changing their shared code. No arbitrary prose interpretation, new runtime dependency or browser-side Rust compiler.
+
+## A window into Nell’s world
+
+What happens if you stop watching while Nell is crossing the stream? Open `build/evening.html` locally. Turn **Sound off** to **Sound on**, press **Restart** and wait for the first note. Once she sets off, choose **Close view**. Wait five seconds, then open the view again. Look for both feet on the far bank. The page must stay open; this isn't background hosting.
+
+- **A wide stream:** let Nell reach the bank, then choose **Narrow stream**. You change the water, not her mind.
+- **A wary evening:** compare the same ten landings with **The first drop**. Arrival is at 8.50 instead of 6.00 simulation seconds. **A little birdsong** takes her to the near tree at 3.60 seconds, even with a wide stream.
+- **A missed note:** you can hear a sound that Nell missed. Compare **A quiet evening**. Muting the speakers never changes the world. Sound starts only by request; missed notes aren't replayed.
+- **Simple view** removes decorative landscape work. Changing view doesn't restart the evening. Changing the evening or pressing Restart replaces the worker and starts a fresh world.
+
+### Rebuild the evening
+
+This is an experimental local integration, not a production SDK. In the trusted sibling Rust Legion checkout run `make test_drop` first (nightly Rust with the documented targets, Python, Bun and TypeScript; compiles and executes local verification code). Then from Frea:
+
+```sh
+bun run evening
+open build/evening.html
+```
+
+[The builder](bin/evening.ts) reads six explicitly pinned `target/drop/live-*.wasm` files and the corresponding license notice from `../legion` or `FREA_LEGION_FIXTURE`. It does not launch sibling tools, follow project text, download code or use AssemblyScript. Missing or changed bytes stop the build; confirm the checkout, compiler and Legion tests before reviewing new pins. Never refresh digests just to get a green build. Only the new self-contained HTML is needed for local playback. Don't publish the combined artifact.
+
+The [worker](scratch/evening-worker.ts) owns one instance of the selected compiled journey. Every accepted turn advances 50 ms and sends one completed word, with at most one awaiting acknowledgement. If the page stalls, pacing can slow rather than dropping accepted events or accumulating a backlog. A blocked crossing accepts one narrowing request. The [view](scratch/window.ts) checks the revision and decodes the public projection from Legion's `SPECIALIZATION.md` (“The evening window”). It maps contacts to the river, illustrates at most one additional turn within a committed swing and solves knees locally. Expressive carriage follows the visible stride duration. There is no second destination planner. The original [sandbox](#somewhere-to-be) keeps its independent TypeScript walker; both use the [same illustration](scratch/river.ts).
+
+Closing the view stops scene drawing and disconnects the visitor's sound, not the running worker. Browser suspension can delay both. Leaving the page terminates the worker. An unavailable worker or unsupported module reports a startup problem instead of silently running a substitute. The public projection isn't a security boundary against inspecting the local program.
+
+Use `bun test test/scratch/evening.test.ts` for artifact, state and pose checks; `bun run test:browsers --evening` for the six evenings in actual Chrome, Firefox and Safari. It uses visible windows and briefly enables synthesized audio. `bun run test:browsers --somewhere` checks the shared illustration's other consumer. Both use the local browser prerequisites below and no server. No need to run unrelated cavern studies.
+
 ## Somewhere to Be
 
 What does a body need to know if all you give it is a destination? Build the offline riverside scene from a prepared Frea checkout:
