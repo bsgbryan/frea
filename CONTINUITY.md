@@ -4,6 +4,8 @@ Does the captain know about the bridge because the camera can see it? No. The ho
 
 ## Where to resume
 
+**[Somewhere to Be](README.md#somewhere-to-be)** extends the single leg into two-foot support, destination-driven travel and a blocked crossing. Bryan wants feelings to be a major contributor to Nell’s movement; Energy is a reversible example, not a mapping from named emotions. Stop for feedback before adding navigation, balance physics or engine responsibilities. The focused `bun run test:browsers --somewhere` passed Chrome 159.0.8154.113, Firefox 162.0.1 and Safari 27.3 on the M1 Max (macOS 27.3 arm64). Sixty stance redraw requests took 15.1 / 15 / 11 ms, not display times. Matrix wall time 26 s, Safari cleanup confirmed. The one-leg study remains independently runnable.
+
 **[A foot on uneven ground](README.md#a-foot-on-uneven-ground).** Bryan approved a narrow procedural movement study and the [research axiom](AGENTS.md#start-with-a-useful-reversible-step). `bun run foot` builds the offline study. Focused `bun run test:browsers --foot` passed Chrome 159.0.8154.113, Firefox 162.0.1 and Safari 27.3 on macOS 27.3 arm64 after moving the gap line behind the joint. On this M1 Max, 64 updates with pose checks took 8.2 / 9 / 8 ms respectively; wall time 17 s including driver startup and Safari cleanup. No physical contact solver, automatic gait, engine integration or change of host authority. Pause for feedback on the movement before expanding it.
 
 **Cavern paused.** Follow the [research checkpoint](CRYSTALS.md#research-checkpoint--pause-here), not the historical next steps below. Preserve the fixtures and default. Don't launch unrelated experiments when validating another study.

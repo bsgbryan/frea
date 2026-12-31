@@ -31,6 +31,24 @@ The install may contact the package registry. The test checks the eight corners 
 
 **Before running `bun run check` or `bun run test`, preserve anything you need in `compiled/`.** Both delete and regenerate that directory. `check` runs review, compiles AssemblyScript and checks host TypeScript. `test` recompiles and runs the Bun suite. Neither proves a shader drew the right thing. The interactive `bun run frea` also rebuilds and starts a network-facing development server using local TLS files. Don’t use it for these tests or expose it to an untrusted network.
 
+## Somewhere to Be
+
+What does a body need to know if all you give it is a destination? Build the offline riverside scene from a prepared Frea checkout:
+
+```sh
+bun run somewhere
+open build/somewhere.html
+```
+
+- **Journey:** Click along the path, choose Cottage or Lantern, or focus the canvas and use the left/right arrows. The gold marker is the requested destination. Change your mind mid-step: the walker finishes the chosen landing, then turns and plans from there. It never queues a list of old destinations.
+- **A stream in the way:** Reset, set Stream width to 1.20 and choose Lantern. Expect *Blocked* on the near bank. Narrow the stream to 0.54: the same intention can now succeed. Targets in open water are not valid landings. Changes that would remove current support or a committed landing are rejected. Reset before widening underneath the walker. Try changing Right bank during a step.
+- **Two feet planted:** Move the shared hip or raise one platform. When a target is impossible the dashed line shows the miss, not a stretching bone. Changing modes or resetting starts the selected experiment over.
+- **Energy:** Compare the same journey at both ends of the slider. It affects posture, expression, scarf movement and the tempo and clearance of the next step, never the crossing limit. Bryan Maynard wants how Nell feels to be a major contributor to how she moves. This is a manual expressive control for an original test walker, not Nell's emotional model or a claim that any feeling has a fixed gait.
+
+[The walker](scratch/stride.ts) plans one foothold at a time along a single axis. Two depth lanes share the [analytical leg solver](scratch/leg.ts). The trailing foot can pass its support by at most 0.84 scene units; approach the lip first if needed. At rest the feet can share a path coordinate, not the same lane. The pelvis follows the feet, with a small lift and a speed ramp near departure and arrival. Each animation callback advances at most 60 ms and completes at most one landing; hidden time is not replayed. Arrival requires both contacts at the requested coordinate. Blocked means no next step under these rules, not that no other route exists. The [scene](scratch/somewhere.ts) projects the turn and limbs; no recorded joint poses, force simulation, general navigation or production host integration.
+
+Run `bun test test/scratch/stride.test.ts` for geometry, arrivals, reversals, recovery, 50,000 slices (2.5 s host budget including checks) and the 32 KiB standalone budget. `bun run test:browsers --somewhere` uses only [browser setup](#browser-checks) steps 1–2. It checks both modes at three window sizes, rendered character pixels, input, blocked travel, changed terrain and arrival. No server, Legion checkout or unrelated scene required.
+
 ## A foot on uneven ground
 
 Can you move a hip without sliding the foot? From a prepared checkout, run:

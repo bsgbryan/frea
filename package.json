@@ -13,6 +13,7 @@
     "scratch": "bun ./bin/serve.ts",
     "cavern": "bun bin/cavern.ts",
     "foot": "bun bin/cavern.ts --foot",
+    "somewhere": "bun bin/cavern.ts --somewhere",
     "gallery": "bun build scratch/gallery.ts --target=browser --format=iife --loader .wgsl:text --outfile build/gallery.js",
     "crystal": "bun build scratch/crystal.ts --target=browser --format=iife --loader .wgsl:text --outfile build/crystal.js",
     "test": "bun run compile && bun test"

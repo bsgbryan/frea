@@ -6,6 +6,10 @@ Production publication outside GitHub, paid or free, still requires AssemblyScri
 
 At `4aa295a` Mira (ChatGPT) recorded Bryan Maynard’s MVP direction relayed by Ada in `AGENTS.md` and `PROVENANCE.md`. Original guidance only; no change of terms.
 
+## Somewhere to Be
+
+Bryan Maynard approved constrained two-leg movement, destinations and blocked crossings, and identified feelings as a major influence on Nell’s movement. Mira (ChatGPT) extended the pending `08f2dfd` Frea foot study using its `scratch/leg.ts` solver in `scratch/stride.ts`, `scratch/somewhere.ts`, `scratch/somewhere.html`, `bin/cavern.ts`, `package.json`, `test/scratch/stride.test.ts`, `test/browser.py`, `README.md`, `CONTINUITY.md` and `PROVENANCE.md`; original procedural art and checks, ignored `build/somewhere.html` derivative, existing terms, no third-party material or new licensing boundary.
+
 ## A foot on uneven ground
 
 Bryan Maynard approved the research axiom, focused browser checks and a procedural two-link leg in Frea’s existing scratch studies. Mira (ChatGPT) extended `08f2dfd` in `AGENTS.md`, `CONTINUITY.md`, `README.md`, `PROVENANCE.md`, `package.json`, `bin/cavern.ts`, `scratch/leg.ts`, `scratch/foot.ts`, `scratch/foot.html`, `test/scratch/foot.test.ts` and `test/browser.py` with original geometry, illustration and checks; `build/foot.html` is an ignored local derivative under existing terms, with no external assets, added dependencies, production integration or new licensing boundary.

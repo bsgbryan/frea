@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frea · Somewhere to Be</title>
+<style>
+*{box-sizing:border-box}body{max-width:1270px;height:100dvh;margin:auto;padding:12px;background:#10182b;color:#fff1d0;font:15px/1.4 system-ui;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+h1{font:normal clamp(23px,4vh,38px) Georgia,serif;margin:0}main{flex:1;min-height:105px;width:100%;container-type:size;display:grid;place-items:center}canvas{width:min(100cqw,200cqh);height:auto;border-radius:17px;cursor:crosshair;touch-action:manipulation}
+nav,section,label{display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:6px 12px}label{gap:5px}button,select{font:inherit;color:inherit;border-radius:16px;border:1px solid #599c9f;background:#18354a;padding:4px 12px}button,select,input{cursor:pointer}input{width:clamp(84px,12vw,164px);accent-color:#8ce8ce}output{color:#ffcf89}p{margin:0;color:#bddbdc} :focus-visible{outline:3px solid #ffd392}[hidden]{display:none}
+@media(max-height:600px),(max-width:720px){body{padding:4px;gap:4px;font-size:14px}nav,section{gap:4px 7px}button,select{padding:2px 8px}}
+</style>
+<h1>Somewhere to Be</h1>
+<main><canvas id="trail" width="1200" height="600" tabindex="0" aria-label="Riverside path. Click a destination or use left and right arrows to move the beacon."></canvas></main>
+<output id="state">Finding the river…</output>
+<nav><select aria-label="Study" id="mode"><option>Journey</option><option>Two feet planted</option></select><button id="home">Cottage</button><button id="dock">Lantern</button><button id="reset">Reset</button></nav>
+<section id="travel"><label>Stream width <input id="gap" type="range" min="0" max="1.6" step=".02" value=".54"></label><label>Right bank <input id="rise" type="range" min="-.32" max=".32" step=".01" value=".2"></label><label>Energy <input id="energy" type="range" min="0" max="1" step=".05" value=".6"></label></section>
+<section id="balance" hidden><label>Hip across <input id="x" type="range" min="-1" max="1" step=".01" value="0"></label><label>Height <input id="y" type="range" min="1" max="2.15" step=".01" value="1.45"></label><label>Left <input id="left" type="range" min="-.3" max=".3" step=".01" value="0"></label><label>Right <input id="right" type="range" min="-.3" max=".3" step=".01" value=".2"></label></section>
+<p id="hint">Click a destination. Change your mind mid-step. Widen the stream beyond 0.84 to block the crossing.</p>
+<script src="../build/somewhere.js"></script>
+</html>

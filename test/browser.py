@@ -1063,6 +1063,93 @@ def foot(session: BrowserSession, name: str) -> None:
     print(name,version,'foot only: PASS, 64 updates and pose checks (ms)',timing(result,3000,'Foot update budget'))
 
 
+def somewhere(session: BrowserSession, name: str) -> None:
+    capabilities = session.capabilities
+    if not is_record(capabilities) or not isinstance(version := capabilities.get('browserVersion'), str):
+        raise ValueError('Missing browser version')
+    session.set_page_load_timeout(10)
+    session.set_script_timeout(24)
+    session.get((ROOT / 'build/somewhere.html').as_uri())
+    for width, height in [(830,560),(1100,760),(780,510)]:
+        session.set_window_size(width,height)
+        fit = session.execute_async_script('''
+          const done=arguments[0], mode=document.querySelector('#mode')
+          const next=()=>new Promise(requestAnimationFrame)
+          async function resized() {
+            for (const index of [1,0]) {
+              mode.selectedIndex=index
+              mode.dispatchEvent(new Event('change'))
+              await next(); await next()
+              const root=document.documentElement, r=document.querySelector('canvas').getBoundingClientRect()
+              if (root.scrollHeight>innerHeight || root.scrollWidth>innerWidth || r.height<100 ||
+                  Math.abs(r.width/r.height-2)>.01 || document.querySelector('p').getBoundingClientRect().bottom>innerHeight) return false
+            }
+            return true
+          }
+          resized().then(done,()=>done(false))
+        ''')
+        require(fit is True,'Journey or stance did not fit resized window')
+    session.find_element('id','trail').click()
+    result = session.execute_async_script('''
+      const done=arguments[0], el=id=>document.getElementById(id), c=el('trail'), ctx=c.getContext('2d')
+      const check=(ok,reason)=>{if(!ok) throw new Error(reason)}
+      const change=(id,value)=>{el(id).value=String(value);el(id).dispatchEvent(new Event('input'))}
+      const mode=i=>{el('mode').selectedIndex=i;el('mode').dispatchEvent(new Event('change'))}
+      const next=()=>new Promise(requestAnimationFrame), read=()=>c.journey
+      const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
+      const wait=async expected=>{
+        const end=performance.now()+8000
+        while(read().status!==expected){
+          check(!document.hidden && performance.now()<end,'waiting for '+expected)
+          const {body,gap}=read()
+          for(const [i,l] of body.legs.entries()) {
+            check(l.reachable && Math.abs(distance(l.knee,body.hip)-.96)<1e-8 && Math.abs(distance(l.knee,l.foot)-.84)<1e-8,'bone')
+            if(i!==body.swing) check(Math.abs(l.foot.x)>=gap/2,'unsupported')
+          }
+          await next()
+        }
+      }
+      const eyes=(x,y)=>{
+        const pixels=ctx.getImageData(x-42,y-60,84,120).data
+        let mint=0
+        for(let i=0;i<pixels.length;i+=4) if(pixels[i]>115 && pixels[i]<175 && pixels[i+1]>225 && pixels[i+2]>195) mint++
+        return mint>35
+      }
+      async function run(){
+        check(Math.abs(read().goal)<.1,'click target')
+        mode(1)
+        check(read().body.legs.every(l=>l.reachable),'initial support')
+        const start=performance.now()
+        for(let i=0;i<60;i++) change('x',-.3+i*.01)
+        const elapsed=performance.now()-start
+        change('left',-.3);change('right',.3);change('y',2.15)
+        check(!read().body.legs[0].reachable && el('state').value.includes('Out of reach'),'stance miss')
+        mode(0);change('energy',1);change('gap',1.2)
+        check(eyes(260,220) && !eyes(940,200),'initial pixels')
+        el('dock').click();await wait('blocked')
+        check(read().feet.every(x=>x<=-.6) && el('state').value.includes('Blocked'),'unsafe crossing')
+        const count=read().landed
+        change('gap',1.6)
+        check(read().gap===1.2,'removed support')
+        change('gap',.5);await next();change('rise',.3)
+        await wait('arrived')
+        check(read().feet.every(x=>x===3.2) && read().landed>count && eyes(940,190) && !eyes(260,220),'landing pixels')
+        el('home').click();await wait('walking');await next()
+        el('dock').click();await wait('arrived')
+        check(read().feet.every(x=>x===3.2) && read().facing===1,'reversal')
+        c.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft'}))
+        check(read().goal<3,'keyboard')
+        el('reset').click();await next();await next()
+        check(read().status==='resting' && read().landed===0 && !performance.getEntriesByType('resource').length,'reset or resources')
+        return elapsed
+      }
+      run().then(done,e=>done(e.message))
+    ''')
+    if isinstance(result,str):
+        raise ValueError('Journey check failed: '+result)
+    print(name,version,'journey only: PASS, 60 stance redraw requests (ms)',timing(result,3000,'Redraw budget'))
+
+
 def matrix(case: Callable[[BrowserSession, str], None]) -> None:
     failed: list[str] = []
     for name in ['Chrome', 'Firefox', 'Safari']:
@@ -1095,7 +1182,7 @@ def matrix(case: Callable[[BrowserSession, str], None]) -> None:
 
 
 def main() -> None:
-    for study, case in [('foot',foot)]:
+    for study, case in [('foot',foot),('somewhere',somewhere)]:
         if '--'+study in sys.argv:
             if sys.argv[1:]!=['--'+study]:
                 raise SystemExit(f'Run --{study} alone; it does not cover the other studies.')

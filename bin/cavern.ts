@@ -1,13 +1,13 @@
 // Frea · keep local file loading independent of access to sibling folders.
-export function inline_cavern(page: string, bundle: string, name: 'cavern' | 'crossing' | 'rhythm' | 'turns' | 'foot' = 'cavern') {
+export function inline_cavern(page: string, bundle: string, name: 'cavern' | 'crossing' | 'rhythm' | 'turns' | 'foot' | 'somewhere' = 'cavern') {
   const tag = `<script src="../build/${name}.js"></script>`
   if (page.split(tag).length !== 2 || !bundle.trim() || /<\/script|<!--/i.test(bundle))
     throw new Error('Invalid standalone cavern input')
   return page.replace(tag, () => `<script>\n${bundle}\n</script>`)
 }
 
-if (import.meta.main && ['--foot'].includes(Bun.argv[2])) {
-  const name = 'foot'
+if (import.meta.main && ['--foot','--somewhere'].includes(Bun.argv[2])) {
+  const name = Bun.argv[2] === '--foot' ? 'foot' : 'somewhere'
   const build = await Bun.build({entrypoints:[`scratch/${name}.ts`],minify:true,target:'browser',format:'iife'})
   if (!build.success || build.outputs.length !== 1) throw new Error(`${name} study bundle failed`)
   const page = inline_cavern(await Bun.file(`scratch/${name}.html`).text(),await build.outputs[0].text(),name)
