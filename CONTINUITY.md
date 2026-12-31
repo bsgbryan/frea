@@ -4,9 +4,31 @@ Does the captain know about the bridge because the camera can see it? No. The ho
 
 ## Where to resume
 
-**Mira → Codex · 2026-12-31.** Start with the current request, `AGENTS.md` and the sibling Legion `CONTINUITY.md` → **Mira handoff** for the shared next question and proposed steps. Local source pair: Legion `main` `0e6d489` and Frea `vanir` `bb38552` (preceded by `fdfd621` for the leg and `b216225` for the independent walker). Check both working trees and HEADs; don't assume a remote clone has these commits. The current task stops at handoff. Nell's hesitation is unresolved, not an animation to add in Frea.
+**Mira handoff · 2026-12-31.** Start with the current request, both project guides and both local histories and working trees. Pair this change on Frea `vanir` (from c405427) with Legion `main` b9fd3c6. See Legion’s `SPECIALIZATION.md` → **What did you mean by that?** for the three approaches and recommendation. Bryan Maynard authorized a local investigation through a working demonstration and decision. Stop before production adoption or publication. HOS remains separate and Frea’s TypeScript ECS is unchanged.
 
-**Quick start:** `open build/place.html` if the local edition exists. Otherwise follow [From Page to Place](README.md#from-page-to-place). For a fresh checkout or the reference tests, run `make test_drop` in trusted Legion with the original sample pages before running `bun test test/scratch/evening.test.ts` here. The editable edition instead needs `make place` and its printed digest. [Host details](README.md#rebuild-the-evening) cover the worker, pinned comparison modules and view lifetime. Browser work is not needed for a documentation handoff. For changed browser behavior run only affected selectors in all three real browsers; never quit an unowned Safari window. The latest Safari run passed the application cases but did not confirm app closure. Keep generated HTML and sibling Wasm local; no SDK, deployment, publishing or ECS migration.
+**[Build an evening offline](README.md#what-did-you-mean-by-that).** Open `build/press.html` and try 641, 0 and 250. Rebuild from trusted sources with `make test test_press` in Legion, then `bun run press` here. To visit the natural pages instead, run `make reading` in Legion followed by the printed Frea command and `open build/place.html`. A local build needs neither inference nor a service. The browser emits just the selected pace rule and joins it to a prepared walk. It cannot interpret free prose or select new relationships. The demonstration starts Nell walking when the first note rings. Bryan confirmed she pauses to reconsider in the proposed story. Her response if the note stops is still open.
+
+### How long did an edit take?
+
+M1 Max, macOS 27.3 arm64, one new page per browser. Milliseconds from a build request through module and initial view validation. First includes starting the worker. Recovery recreates its lost state after cancellation. Warm values cover twelve alternating builds. The final column measures the longest wait for the next requested animation frame during that loop. It includes scheduling and may include unrelated stalls. It does not measure scanout.
+
+| Browser | First | Recovery | Warm min / median / max | Longest frame wait |
+| --- | ---: | ---: | ---: | ---: |
+| Chrome 159.0.8154.113 | 52.4 | 11.5 | 0.7 / 0.9 / 1.1 | 108.8 |
+| Firefox 162.0.1 | 7 | 4 | 0 / 1 / 2 | 9 |
+| Safari 27.3 | 11 | 4 | 1 / 2 / 3 | 18 |
+
+All these checks were under the 5,000 ms failure ceiling. Firefox rounded one measurement to zero. The Chrome stall warrants a closer look before making a responsiveness promise. A separate Chrome run had an 8.4 ms maximum wait. No comparison of browser speed follows from one short run.
+
+The single 21,521-byte HTML file includes a pinned 2,069-byte compiler. No external resource entries appeared during the test. Each new module was 1,566–1,570 bytes. Legion measured 128 KiB of linear memory per compiler and per world. A build may briefly hold the old world, validation instance and compiler at once. The worker copies the result out of reusable memory before transferring it. Collection, worker shutdown, graphics and engine overhead all affect actual peaks.
+
+In a separate isolated Chrome session we sampled the sum of resident memory for the driver’s browser descendants, excluding the driver, with macOS `ps` and 50 ms sleeps between samples. Before navigation the peak was 610,832 KiB over 14 samples. Across the same press suite it was 690,384 KiB over 100 samples. This includes the browser, graphics, resizing and test work, can double count shared pages and can miss short peaks. No per-compiler resident cost or other browser’s process peak is inferred.
+
+**Verification.** `bun run check` and `bun run test` passed with Bun 1.4.5, 52 tests and 13,775 assertions. Regenerated compiled outputs matched the saved baseline. The affected `--press-matrix` cases passed in Chrome and Firefox. Safari initially refused a session. In a fresh `--safari-only` retry it passed compilation, place and evening. After WebDriver ended, the ownership guard reported `window open` and left the app alone. The command exited unsuccessfully on cleanup. Keep this distinction when reporting results. Never close an unowned window.
+
+Tests include invalid input, cancellation, recovery, undo, changed contacts, actual scarf pixels, resizing, closing the view mid-walk, changing detail and muting sound. Audio scheduling was checked without measuring acoustic output. The browser needs to remain open. Keep generated files local.
+
+### Earlier studies
 
 **[From Page to Place](README.md#from-page-to-place)** · `open build/place.html` for the local blue-scarf, watch-only edition. Rebuild via `make place` in trusted Legion and its printed Frea command. This is a three-page constrained example; IDs are independent of titles. The sample package was 1,515 bytes, standalone HTML 17,296 bytes; `cmp build/place.html build/place-test.html` matched. Host check and 50 tests passed. Chrome 159.0.8154.113 and Firefox 162.0.1 passed `--place`, evening and somewhere on M1 Max macOS 27.3 (six place restarts through two turns 115 / 113 ms, not display latency). Safari 27.3 subsequently passed the place, evening and somewhere cases in one dedicated session (113 / 136 ms six restarts, 12 ms for 60 stance redraw requests). Cleanup returned `window open`; the guard left Safari alone. These are lifecycle costs, not display latency.
 

@@ -29,7 +29,19 @@ bun run review
 
 The install may contact the package registry. The test checks the eight corners and the 432-byte draw buffer separately. The [development review](PROVENANCE.md#development-checks-are-not-release-approval) checks selected safeguards; `bun run review:release` is expected to fail.
 
-**Before running `bun run check` or `bun run test`, preserve anything you need in `compiled/`.** Both delete and regenerate that directory. `check` runs review, compiles AssemblyScript and checks host TypeScript. `test` recompiles and runs the Bun suite. Neither proves a shader drew the right thing. The interactive `bun run frea` also rebuilds and starts a network-facing development server using local TLS files. Don’t use it for these tests or expose it to an untrusted network.
+**Before running `bun run check` or `bun run test`, preserve anything you need in `compiled/`.** Both delete and regenerate that directory. `check` runs review, compiles AssemblyScript and checks host TypeScript. `test` recompiles and runs the Bun suite. Prepare the local Legion fixtures for [the browser compiler](#what-did-you-mean-by-that) first for that suite. Neither proves a shader drew the right thing. The interactive `bun run frea` also rebuilds and starts a network-facing development server using local TLS files. Don’t use it for these tests or expose it to an untrusted network.
+
+## What did you mean by that?
+
+How far should Nell walk carefully? In a trusted Legion checkout with the original samples run `make test test_press`. See `SPECIALIZATION.md` for the compiler, LLVM tools and QEMU prerequisites. Then in the matching Frea checkout run `bun run press` and `open build/press.html`. The second build embeds the pinned local Legion compiler in one offline page. No server or inference service is needed.
+
+**Try 641, then 0, then 250.** Select **Build & walk** each time. The first note always rings at two simulation seconds. With 641 she takes ten wary steps and arrives at 8.5 s. Zero gives ten eager steps and 6 s. At 250 she takes four wary steps then six eager ones and arrives at 7 s. Why four? The pace rule reads the leading contact at the start of the turn. When a foot lands at 252, the previous contact was 168. That turn has already selected the next step’s pace. Nothing retimes a foot in the air. Bryan confirmed that Nell pauses to reconsider. These pace experiments keep the original immediate departure. What she does if the sound stops during her pause remains open.
+
+The builder shows the accepted threshold, module bytes and elapsed milliseconds through validation. Restart reuses the last successful edition. A canceled or invalid build leaves it running. Rebuild with 641 to undo. Reload to drop the compiler worker and start over. To inspect a copy, open the local browser console and try `document.querySelector('canvas').edition`. Its `bytes` are the emitted module. Compare the results of `WebAssembly.Module.imports(new WebAssembly.Module(document.querySelector('canvas').edition.bytes))` with the expected empty list.
+
+The compiler generates a new function in the browser. One prepared Rust walk supplies the rest. Only the position threshold is editable here. Use [From Page to Place](#from-page-to-place) and Legion’s `authoring/walk/review.md` for prose, review and the broader trusted build. The input is an integer in hundredths of a scene unit, 0–641 inclusive. The tool never accepts code, files or module bytes from the page user. This local proof does not authorize executing untrusted worlds.
+
+`bun test test/scratch/press.test.ts` checks the pinned compiler, rejected inputs, storage lifetime and reference histories. `bun run test:browsers --press` exercises compilation in Chrome, Firefox and Safari. Use `--press-matrix` instead for the shared place and evening consumers too. These are visible checks with audio scheduling in the evening study. For a focused retry after a failed Safari session, quit Safari first and use `bun run test:browsers --press-matrix --safari-only`. The standalone file is a local experiment, with publication still pending separate review.
 
 ## From Page to Place
 

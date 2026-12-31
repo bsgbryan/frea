@@ -8,6 +8,8 @@ At `4aa295a` Mira (ChatGPT) recorded Bryan Maynard’s MVP direction relayed by 
 
 ## A window into Nell’s world
 
+At `c405427` Bryan Maynard authorized local browser specialization. Mira (ChatGPT) extends the existing evening scratch study and its tests in `bin/evening.ts`, `scratch/{evening,press,press-worker}.ts`, `test/scratch/press.test.ts`, `test/browser.py`, `package.json`, `README.md`, `CONTINUITY.md` and this record. Original work under the existing Frea development decisions, no new dependency, source transfer or license change. The ignored `build/press.html` locally embeds the separately built Legion `target/drop/press/press.wasm` from the compiler study at `b9fd3c6` and produces local evening Wasm in memory. Both derive from Legion’s existing compiler and gameplay under its MIT OR Apache-2.0 terms with the same embedded notice as the evening. No publication. Review actual artifacts and notices before any distribution.
+
 At `bb38552`, Mira (ChatGPT) updated `CONTINUITY.md` and `PROVENANCE.md` at Bryan Maynard’s request to identify the local Codex handoff and matching Legion source. Existing documentation only, with no imported content or change of terms.
 
 At `08f2dfd`, Mira (ChatGPT) recorded the remaining Safari observations from Bryan Maynard’s local Page to Place study in `CONTINUITY.md` and `PROVENANCE.md`. Existing documentation only; no runtime, grant or distribution change.

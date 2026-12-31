@@ -1150,6 +1150,106 @@ def somewhere(session: BrowserSession, name: str) -> None:
     print(name,version,'journey only: PASS, 60 stance redraw requests (ms)',timing(result,3000,'Redraw budget'))
 
 
+def press(session: BrowserSession, name: str) -> None:
+    capabilities = session.capabilities
+    if not is_record(capabilities) or not isinstance(version := capabilities.get('browserVersion'), str):
+        raise ValueError('Missing browser version')
+    session.set_page_load_timeout(10)
+    session.set_script_timeout(35)
+    session.get((ROOT / 'build/press.html').as_uri())
+    for width, height in [(1100,760),(780,510)]:
+        session.set_window_size(width,height)
+        fit = session.execute_async_script('''
+          const done=arguments[0]
+          requestAnimationFrame(()=>requestAnimationFrame(()=>{
+            const r=document.querySelector('canvas').getBoundingClientRect(), root=document.documentElement
+            done(root.scrollHeight<=innerHeight && root.scrollWidth<=innerWidth && r.height>=100 &&
+              Math.abs(r.width/r.height-2)<.01 && document.querySelector('p').getBoundingClientRect().bottom<=innerHeight)
+          }))
+        ''')
+        require(fit is True, 'Authored page did not fit')
+    result = session.execute_async_script('''
+      const done=arguments[0], c=document.querySelector('canvas'), el=id=>document.getElementById(id)
+      const next=()=>new Promise(requestAnimationFrame), check=(ok,why)=>{if(!ok) throw new Error(why)}
+      const wait=async(test)=>{
+        const start=performance.now()
+        while(!test()){
+          if(performance.now()-start>11000) throw new Error(el('proof').value+' / '+el('state').value)
+          await next()
+        }
+      }
+      function build(n){ el('limit').value=n; el('print').click() }
+      function inspect(limit,arrival){
+        const {bytes,accepted}=c.edition
+        const module=new WebAssembly.Module(bytes)
+        check(accepted===limit && bytes.byteLength<4096 && !WebAssembly.Module.imports(module).length,'selection')
+        const world=new WebAssembly.Instance(module).exports
+        check(world.reset()===0n && world.advance(1)===-1n,'authority')
+        const turns=[]
+        for(let t=1;t<=180;t++){
+          const word=world.advance(0)
+          check(Number((word>>41n)&3n)===Number(t>=40 && t%20===0),'sound')
+          if(word>>45n) turns.push(t)
+          check(Number((word>>43n)&3n)===(t<40 ? 0 : t<arrival ? 1 : 3),'wrong journey')
+        }
+        check(turns.length===10 && turns[9]===arrival,'landings')
+        return new Uint8Array(bytes).join()
+      }
+      async function run(){
+        await wait(()=>c.edition?.count===1 && c.evening.turn>=2)
+        const cold=c.edition.duration, original=inspect(641,170)
+        for(const n of [-1,642,1.2,'']) {
+          build(n)
+          check(el('proof').value.includes('whole number') && c.edition.count===1,'invalid acceptance')
+        }
+        build(0)
+        el('cancel').click()
+        await next()
+        check(c.edition.count===1 && el('proof').value==='Canceled','cancel')
+        build(0)
+        await wait(()=>c.edition.count===2)
+        check(inspect(0,120)!==original,'selected old world')
+        const recovered=c.edition.duration, times=[]
+        let gap=0
+        for(let i=0;i<12;i++){
+          const start=performance.now()
+          build(i%2===0?641:250)
+          await next()
+          gap=Math.max(gap,performance.now()-start)
+          await wait(()=>c.edition.count===3+i)
+          times.push(c.edition.duration)
+        }
+        check(c.edition.count===14 && inspect(250,140)!==original,'new behavior')
+        await wait(()=>c.evening.current?.status===1)
+        check(c.evening.current.duration===13,'first swing')
+        el('shutter').click()
+        el('detail').selectedIndex=1
+        el('detail').dispatchEvent(new Event('change'))
+        await wait(()=>c.evening.turn>=96)
+        check(c.hidden && c.evening.current.duration===8 && !c.evening.notes,'closed and muted')
+        el('shutter').click()
+        await wait(()=>c.evening.turn>=141)
+        await next()
+        check(c.evening.current.feet.join()==='640,640' && c.evening.draws>0,'presented contacts')
+        const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data
+        let blue=0
+        for(let i=0;i<pixels.length;i+=4) if(pixels[i]===117 && pixels[i+1]===203 && pixels[i+2]===255) blue++
+        check(blue>40,'scarf missing')
+        build(641)
+        await wait(()=>c.edition.count===15)
+        check(inspect(641,170)===original,'undo')
+        check(!performance.getEntriesByType('resource').some(e=>!e.name.startsWith('blob:')),'external request')
+        return [cold,recovered,gap,...times]
+      }
+      run().then(done,e=>done(e.message))
+    ''')
+    if not isinstance(result,list) or len(result)!=15:
+        raise ValueError('Offline compilation: '+str(result))
+    times = [timing(v,5000,'build or frame wait exceeded 5 s') for v in result]
+    print(name,version,'press PASS ms: cold, recovery, max next frame, warm min/median/max',
+          times[:3],min(times[3:]),statistics.median(times[3:]),max(times[3:]),flush=True)
+
+
 def place(session: BrowserSession, name: str) -> None:
     capabilities = session.capabilities
     if not is_record(capabilities) or not isinstance(version := capabilities.get('browserVersion'), str):
@@ -1273,9 +1373,9 @@ def evening(session: BrowserSession, name: str) -> None:
     print(name,version,'evening: PASS, six restarts through two live turns (ms)',timing(result,5000,'Startup budget'))
 
 
-def matrix(case: Callable[[BrowserSession, str], None]) -> None:
+def matrix(case: Callable[[BrowserSession, str], None], *, safari_only: bool = False) -> None:
     failed: list[str] = []
-    for name in ['Chrome', 'Firefox', 'Safari']:
+    for name in (['Safari'] if safari_only else ['Chrome', 'Firefox', 'Safari']):
         try:
             fresh = name == 'Safari' and safari_guard('before') == 'closed'
             owner = ''
@@ -1305,6 +1405,18 @@ def matrix(case: Callable[[BrowserSession, str], None]) -> None:
 
 
 def main() -> None:
+    if sys.argv[1:] in (['--press'],['--press-matrix'],['--press-matrix','--safari-only']):
+        _ = subprocess.run(['bun','run','press'],cwd=ROOT,check=True,timeout=20)
+        if sys.argv[1:]==['--press']:
+            matrix(press)
+            return
+        _ = subprocess.run(['bun','bin/evening.ts','--test-place'],cwd=ROOT,check=True,timeout=20)
+        _ = subprocess.run(['bun','run','evening'],cwd=ROOT,check=True,timeout=20)
+        def related(session: BrowserSession, name: str) -> None:
+            for case in (press,place,evening):
+                case(session,name)
+        matrix(related, safari_only='--safari-only' in sys.argv)
+        return
     if sys.argv[1:]==['--place']:
         _ = subprocess.run(['bun','bin/evening.ts','--test-place'],cwd=ROOT,check=True,timeout=20)
         matrix(place)

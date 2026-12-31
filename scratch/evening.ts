@@ -1,8 +1,9 @@
 // A window into Nell’s world · Mira (ChatGPT) for Bryan Maynard.
 import { river } from './river'
-import { ground, pose, unpack, type View } from './window'
+import { ground, instance, pose, unpack, type View } from './window'
 
 declare const EVENINGS: Record<string,string>
+declare const PRESS: string
 declare const WORLD: string
 declare const BLUE_SCARF: boolean
 declare const CAN_NARROW: boolean
@@ -138,7 +139,9 @@ function study(canvas: HTMLCanvasElement, c: CanvasRenderingContext2D, curtain: 
     c.clearRect(0,0,canvas.width,canvas.height)
     publish('Evening unavailable · check worker and WebAssembly support, then restart.')
   }
+  let printed: ArrayBuffer | undefined
   function start() {
+    if (PRESS && !printed) return
     stop()
     turn=-1; notes=draws=last_sound=0; struck=-1000; posture=.55
     c.clearRect(0,0,canvas.width,canvas.height)
@@ -146,7 +149,7 @@ function study(canvas: HTMLCanvasElement, c: CanvasRenderingContext2D, curtain: 
     try {
       const encoded = EVENINGS[story.value]
       if (typeof encoded!=='string') throw new Error('Missing world')
-      const bytes = Uint8Array.from(atob(encoded),letter=>letter.charCodeAt(0))
+      const bytes = printed ? new Uint8Array(printed.slice(0)) : Uint8Array.from(atob(encoded),letter=>letter.charCodeAt(0))
       url=URL.createObjectURL(new Blob([WORLD],{type:'text/javascript'}))
       const owner = new Worker(url)
       worker=owner
@@ -193,7 +196,72 @@ function study(canvas: HTMLCanvasElement, c: CanvasRenderingContext2D, curtain: 
   window.addEventListener('pageshow',event=>{if(event.persisted) start()})
   // Snapshot for the focused automation; only completed public observations.
   Object.defineProperty(canvas,'evening',{get:()=>structuredClone({turn,current,draws,notes})})
-  start()
+  if (PRESS) {
+    const input=element('limit',HTMLInputElement), proof=element('proof',HTMLOutputElement)
+    const cancel=element('cancel',HTMLButtonElement), build=element('print',HTMLButtonElement)
+    let compiler: Worker | undefined, timer=0, source='', count=0
+    let accepted=-1, duration=0
+    again.disabled=true
+    function release(message:string) {
+      clearTimeout(timer)
+      compiler?.terminate()
+      compiler=undefined
+      if (source) URL.revokeObjectURL(source)
+      source=''
+      cancel.disabled=true
+      proof.value=message
+    }
+    function request_build() {
+      const limit=input.valueAsNumber
+      if (!cancel.disabled) release('Superseded')
+      if (!Number.isInteger(limit) || limit<0 || limit>641) {
+        proof.value='Use a whole number from 0 to 641.'
+        return
+      }
+      const began=performance.now()
+      proof.value='Building…'
+      cancel.disabled=false
+      try {
+        if (!compiler) {
+          source=URL.createObjectURL(new Blob([PRESS],{type:'text/javascript'}))
+          compiler=new Worker(source)
+        }
+        const owner=compiler
+        function reject() {
+          if (compiler===owner) release('Build failed. Try again.')
+        }
+        owner.onerror=owner.onmessageerror=reject
+        owner.onmessage=(event:MessageEvent<ArrayBuffer>)=>{
+          if (compiler!==owner || cancel.disabled) return
+          try {
+            const bytes=event.data
+            // Only the pinned worker can publish. Validate before replacing
+            // the previous edition, even when the old world is out of view.
+            const candidate=instance(bytes)
+            unpack(candidate.reset())
+            clearTimeout(timer)
+            cancel.disabled=true
+            again.disabled=false
+            printed=bytes
+            accepted=limit
+            count++
+            duration=performance.now()-began
+            proof.value=limit+' · '+bytes.byteLength+' B · '+duration.toFixed(1)+' ms'
+            start()
+          } catch { reject() }
+        }
+        timer=window.setTimeout(reject,5000)
+        owner.postMessage(limit)
+      } catch { release('No compiler worker. Try again.') }
+    }
+    cancel.onclick=()=>release('Canceled')
+    input.oninput=()=>{ if (!cancel.disabled) release('Edited') }
+    build.onclick=request_build
+    window.addEventListener('pagehide',()=>release('Compiler closed'))
+    window.addEventListener('pageshow',event=>{ if (event.persisted && !printed) request_build() })
+    Object.defineProperty(canvas,'edition',{get:()=>({accepted,count,duration,bytes:printed?.slice(0)})})
+    request_build()
+  } else start()
 }
 const canvas=document.querySelector('canvas'), curtain=document.querySelector('aside')
 const context=canvas?.getContext('2d')

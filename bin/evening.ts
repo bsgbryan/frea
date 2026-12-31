@@ -46,7 +46,16 @@ export function selection(data:Uint8Array, digest:string) {
   return {blue:fields[1]==='blue', narrow:fields[2]==='narrow', cards:{place:Buffer.from(bytes).toString('base64')}}
 }
 
-export async function page(place?:ReturnType<typeof selection>) {
+export async function press_page() {
+  const file=Bun.file(join(root,'target/drop/press/press.wasm'))
+  if (!await file.exists()) throw new Error('Run make test_press in trusted Legion')
+  const bytes=await file.slice(0,16385).bytes()
+  verify(bytes,'6db32d109cfc8d3f6e1412c2f1b215e77f6a367198e1b7765c509e74ff73e115')
+  const press=await bundle('scratch/press-worker.ts',{COMPILER:JSON.stringify(Buffer.from(bytes).toString('base64'))})
+  return page({cards:{place:''},blue:true,narrow:false},press)
+}
+
+export async function page(place?:ReturnType<typeof selection>,press='') {
   const narrow = String(place?.narrow ?? true)
   const [cards,worker,original] = await Promise.all([place?.cards ?? evenings(),bundle('scratch/evening-worker.ts',{CAN_NARROW:narrow}),Bun.file('scratch/evening.html').text()])
   let template = original
@@ -56,9 +65,16 @@ export async function page(place?:ReturnType<typeof selection>) {
     if (!place.narrow) template = template.replace('<button id="bridge" disabled>Narrow stream</button>','')
     if (template.includes('value="walk"') || template.includes('id="bridge"')!==place.narrow) throw new Error('Unexpected evening controls')
   }
+  if (press) template=template
+    .replace('A Window Into <span>Nell’s World</span>', 'How far will <span>Nell</span> walk carefully?')
+    .replace('<main>', `<nav aria-label="Pace at the start of each turn">
+<label>Wary below <input id="limit" type="number" value="641" min="0" max="641" step="1" style="width:5em;padding:5px;font:inherit;border-radius:6px" aria-describedby="hint"></label>
+<button id="print">Build &amp; walk</button><button id="cancel" disabled>Cancel</button>
+<output id="proof" aria-live="polite"></output></nav><main>`)
+    .replace(/<p>.*?<\/p>/,'<p id="hint">Try 0 for eager steps, 250 for a change on the way, or 641 for wary steps throughout. The leading foot starts at 0 and finishes at 640.</p>')
   const license = await Bun.file(join(root,'LICENSE-MIT')).slice(0,4097).bytes()
   verify(license,'0048aeb112c9266740e87c9a7d889ff677084f0655c4fd09d2b56d2232dbbf42')
-  const main = await bundle('scratch/evening.ts',{EVENINGS:JSON.stringify(cards),WORLD:JSON.stringify(worker),BLUE_SCARF:String(place?.blue ?? false),CAN_NARROW:narrow})
+  const main = await bundle('scratch/evening.ts',{PRESS:JSON.stringify(press),EVENINGS:JSON.stringify(cards),WORLD:JSON.stringify(worker),BLUE_SCARF:String(place?.blue ?? false),CAN_NARROW:narrow})
   const html = inline_cavern(template,main,'evening')
   return `${html}\n<!-- Local experiment · embedded Legion journey modules · MIT OR Apache-2.0\n${new TextDecoder().decode(license)}-->\n`
 }
@@ -68,7 +84,12 @@ async function test_place() {
   return selection(data,test_digest)
 }
 
-if (import.meta.main && Bun.argv[2]==='--test-place') {
+if (import.meta.main && Bun.argv[2]==='--press') {
+  const html=await press_page()
+  if (new TextEncoder().encode(html).length>65536) throw new Error('Press exceeds 64 KiB')
+  await Bun.write('build/press.html',html)
+  console.log('Open build/press.html · edit a pace offline')
+} else if (import.meta.main && Bun.argv[2]==='--test-place') {
   await Bun.write('build/place-test.html',await page(await test_place()))
 } else if (import.meta.main && Bun.argv[2]==='--place') {
   if (Bun.argv.length!==4) throw new Error('Run make place in trusted Legion, then bun run place DIGEST')
