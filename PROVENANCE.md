@@ -8,6 +8,8 @@ At `4aa295a` Mira (ChatGPT) recorded Bryan Maynard’s MVP direction relayed by 
 
 ## A window into Nell’s world
 
+At `bb38552`, Mira (ChatGPT) updated `CONTINUITY.md` and `PROVENANCE.md` at Bryan Maynard’s request to identify the local Codex handoff and matching Legion source. Existing documentation only, with no imported content or change of terms.
+
 At `08f2dfd`, Mira (ChatGPT) recorded the remaining Safari observations from Bryan Maynard’s local Page to Place study in `CONTINUITY.md` and `PROVENANCE.md`. Existing documentation only; no runtime, grant or distribution change.
 
 At `08f2dfd` Bryan Maynard approved the local [From Page to Place](README.md#from-page-to-place) milestones; Mira (ChatGPT) extends the pending river illustration, trusted packager and tests in `scratch/{evening,evening-worker,river}.ts`, `bin/evening.ts`, `package.json`, `test/{browser.py,scratch/evening.test.ts}`, `README.md`, `CONTINUITY.md` and `PROVENANCE.md` under the existing Frea decisions. Original changes only; ignored `build/{place,place-test}.html` use the separately built pending Legion `44d5b4f` study `target/drop/{place,place-test}.bin` under the same embedded Legion notice below, local only, no imported source, additional dependency, new grant or distribution.
