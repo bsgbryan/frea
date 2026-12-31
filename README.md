@@ -29,7 +29,30 @@ bun run review
 
 The install may contact the package registry. The test checks the eight corners and the 432-byte draw buffer separately. The [development review](PROVENANCE.md#development-checks-are-not-release-approval) checks selected safeguards; `bun run review:release` is expected to fail.
 
-**Before running `bun run check` or `bun run test`, preserve anything you need in `compiled/`.** Both delete and regenerate that directory. `check` runs review, compiles AssemblyScript and checks host TypeScript. `test` recompiles and runs the Bun suite. Prepare the local Legion fixtures for [the browser compiler](#what-did-you-mean-by-that) first for that suite. Neither proves a shader drew the right thing. The interactive `bun run frea` also rebuilds and starts a network-facing development server using local TLS files. Don’t use it for these tests or expose it to an untrusted network.
+**Before running `bun run check` or `bun run test`, preserve anything you need in `compiled/`.** Both delete and regenerate that directory. `check` runs review, compiles AssemblyScript and checks host TypeScript. `test` recompiles and runs the Bun suite. Prepare the Legion fixtures for [the harbor](#the-last-fruit-boat) and [Nell’s walk](#what-did-you-mean-by-that) before running that suite. Neither proves a shader drew the right thing. The interactive `bun run frea` also rebuilds and starts a network-facing development server using local TLS files. Don’t use it for these tests or expose it to an untrusted network.
+
+## The last fruit boat
+
+If three people hear the same bell, how many of them will keep doing what they were doing? Start under the saffron awning in **Pear Arcade**. Follow Teo to **South Quay** when he leaves. On the next beat, who waves a cart through?
+
+Open `build/harbor.html` locally if you have the prepared page. To rebuild it, start with the original samples in a trusted matching Legion checkout. See its `SPECIALIZATION.md` for the toolchain and QEMU prerequisites. Run `make test test_press test_harbor` there, then these commands in Frea. Building replaces the generated workshop. No server, download or model is needed once the tools and reviewed inputs are local.
+
+```sh
+bun run harbor
+open build/harbor.html
+```
+
+**Visit.** Select any of the five places. Look for a clay fish at the kiln or a rabbit in the garden. Each button under **Look closer** circles a particular detail. Choose **Copper vane** at the arcade to turn the little arrow, then turn it back. Sound is optional. Choose **Sound on** and **Replay day** to hear the bell. Close the view for a few beats or change the level of detail. The day continues through its tenth beat as long as the page can run. The tab can be throttled when hidden.
+
+**Change the reading.** Choose **Edit reading**, then **Iva and the kite** and **Build & replay**. Return to town. Does Iva share a box or brace the stack on beat five? Compare with **Undo**, which compiles the original reading again. Now try **Tavi’s promise**. Both mornings show the same hands counting pears through the first bell. Our visitor knows what Tavi did. The separate authoring study in Legion asks why.
+
+**Take a closer look.** The desk reports the module size, validation time and the first changed byte offset from zero. While the workshop is open, `document.querySelector('canvas').edition.bytes` in the local browser console gives you a copy of the latest emitted Wasm. `WebAssembly.Module.imports(new WebAssembly.Module(document.querySelector('canvas').edition.bytes))` should return an empty array. Canceling discards the compiler worker. The next build recreates it from the page. Select **Change the wind** for an unsupported request. The last good morning remains available.
+
+**Build a visitor edition.** To edit the natural pages, follow Legion’s `authoring/harbor/README.md`. Run `make harbor_review` and check the effect of your words. After reviewing the decisions, run `make harbor_edition` there and the exact `bun run harbor` command it prints here, including the digest. Open `build/harbor-visit.html`. This separate page contains one finished world with no author controls. Try changing saffron to teal and checking the awning itself. Rebuild and reload after undoing the change. Use only a trusted local selection. The digest checks the exact catalog and module together. It cannot authenticate an author or approve code.
+
+**What travels to the browser?** [The packager](bin/harbor.ts) reads `../legion/target/harbor` (or set `FREA_LEGION_FIXTURE` to the trusted Legion root). The workshop embeds a pinned compiler, the catalog, a reviewed sequence of signals, and original procedural art. The compiler generates a new function for the selected relationships. The [playback worker](scratch/harbor-worker.ts) sends one completed observation per requested turn. [The host](scratch/harbor.ts) schedules the next, displays public work and draws the selected place. The first request comes after 800 ms, subsequent ones after 1,700 ms. It can slow under load. No input, audio or drawing choice can skip a turn. The visitor still needs a trusted external build for different relationships, schedules, prose and place definitions. The scene assumes this particular cast, order, set of landmarks and ten-beat day. Keep all outputs private.
+
+**Check the result.** Run `bun test test/scratch/harbor.test.ts` and, after [browser setup](#browser-checks) steps 1–2, `bun run test:browsers --harbor`. This focused suite covers the shared pace compiler, the original visitor and the workshop in Chrome, Firefox and Safari. It replaces the generated test pages and workshop, leaving your authored visitor alone. Expect visible windows and an automated bell test. For a focused Safari retry after closing Safari, append `--safari-only`. See [measurements and limits](CONTINUITY.md#brindle-in-the-browser).
 
 ## What did you mean by that?
 

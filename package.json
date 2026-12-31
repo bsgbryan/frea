@@ -16,6 +16,7 @@
     "somewhere": "bun bin/cavern.ts --somewhere",
     "evening": "bun bin/evening.ts",
     "press": "bun bin/evening.ts --press",
+    "harbor": "bun bin/harbor.ts",
     "place": "bun bin/evening.ts --place",
     "gallery": "bun build scratch/gallery.ts --target=browser --format=iife --loader .wgsl:text --outfile build/gallery.js",
     "crystal": "bun build scratch/crystal.ts --target=browser --format=iife --loader .wgsl:text --outfile build/crystal.js",

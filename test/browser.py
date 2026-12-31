@@ -1373,6 +1373,168 @@ def evening(session: BrowserSession, name: str) -> None:
     print(name,version,'evening: PASS, six restarts through two live turns (ms)',timing(result,5000,'Startup budget'))
 
 
+def harbor(session: BrowserSession, name: str) -> None:
+    capabilities = session.capabilities
+    if not is_record(capabilities) or not isinstance(version := capabilities.get('browserVersion'), str):
+        raise ValueError('Missing browser version')
+    session.set_page_load_timeout(10)
+    session.set_script_timeout(46)
+    # Predict completed public occupations from the authored encounter. One
+    # relay, the sky changes, a second bell and kite, then a second relay.
+    for mode in ['harbor-test', 'harbor']:
+        session.get((ROOT / ('build/'+mode+'.html')).as_uri())
+        for width, height in [(1180,800),(540,830),(780,510)]:
+            session.set_window_size(width,height)
+            fits = session.execute_async_script("""
+              const done=arguments[0]
+              requestAnimationFrame(()=>requestAnimationFrame(()=>{
+                const box=document.querySelector('canvas').getBoundingClientRect(), r=document.documentElement
+                done(box.height>100 && Math.abs(box.width/box.height-94/54)<.01 &&
+                  r.scrollHeight<=innerHeight && r.scrollWidth<=innerWidth &&
+                  document.querySelector('footer').getBoundingClientRect().bottom<=innerHeight+1)
+              }))
+            """)
+            require(fits is True, f'Harbor does not fit {width} × {height}')
+        session.find_element('id','sound').click()
+        result=session.execute_async_script("""
+          const editor=arguments[0],done=arguments[1],el=id=>document.getElementById(id)
+          const c=document.querySelector('canvas'),ctx=c.getContext('2d'), data=()=>c.harbor
+          const next=()=>new Promise(requestAnimationFrame),check=(ok,msg)=>{if(!ok) throw new Error(msg)}
+          const wait=async f=>{
+            const start=performance.now()
+            while (!f()) {
+              if (performance.now()-start>20500) throw new Error('timeout '+el('signal').value)
+              await next()
+            }
+          }
+          const morning=[0,8,0,0,4,16,1,0,12,0], signals=[0,0,8,2,0,4,16,1,0,12,2]
+          const jobs=['000000000000','000000000000','210101020000','210211020021','210211020021',
+            '210221021021','110111111111','222222222222','222222222222','210121221222','210211221221']
+          function validate(history,iva=false){
+            check(history.length===11,'incomplete day')
+            history.forEach(({signals:cue,people},i)=>{
+              check(cue===signals[i],'signal '+i)
+              let word=BigInt(people)
+              const work=i===5 && iva?'110221021021':jobs[i]
+              const home=[0,0,0,1,1,2,2,2,3,3,4,4]
+              for (let j=0;j<12;j++,word>>=5n){
+                const job=Number(work[j]), place=(j===1 && job===1)?1:home[j]
+                check(Number(word&31n)===place+8*job,'occupation '+i+' '+j)
+              }
+              check(word===0n,'extra observation')
+            })
+          }
+          function inspect(id){
+            const {bytes,active}=c.edition
+            check(active===id && bytes.byteLength<=16384,'wrong reading')
+            const m=new WebAssembly.Module(bytes)
+            check(!WebAssembly.Module.imports(m).length,'imports')
+            check(WebAssembly.Module.exports(m).map(e=>e.name).sort().join()==='memory,reset,signals,snapshot,step,view','exports')
+            const w=new WebAssembly.Instance(m).exports
+            w.reset()
+            const history=[{signals:w.signals(),people:w.snapshot()}]
+            for (const cue of morning) history.push({signals:w.step(cue),people:w.snapshot()})
+            validate(history,id===2)
+            w.reset(); w.step(1); w.step(8)
+            check(w.view(2)===(id===1?0:16),'promise not compiled')
+            return new Uint8Array(bytes).join()
+          }
+          const color=(x,y)=>ctx.getImageData(1.5*x,1.5*y,1,1).data.slice(0,3).join()
+          function select(i){
+            const choice=el('edition')
+            choice.selectedIndex=i
+            choice.dispatchEvent(new Event('change'))
+            el('build').click()
+          }
+          async function run(){
+            await wait(()=>data()?.draws>0)
+            const first=editor?c.edition.latency:0, initial=editor?inspect(0):null
+            check(editor || !el('editor')&&!el('edit')&&!c.edition,'editor in visitor')
+            const entry=data().arrival, draw=data().first_draw
+            check(color(294,89)==='255,202,90','saffron awning')
+            const before=color(722,58)
+            el('vane').click()
+            await next(); await next()
+            check(data().copper && color(722,58)!==before,'vane did not turn')
+            const tabs=el('places').children
+            const landmarks=new Set(), cast=new Set()
+            for (let i=0;i<5;i++) {
+              tabs[i].click()
+              await next()
+              check(el('where').textContent===tabs[i].textContent,'destination')
+              for (const person of el('cast').querySelectorAll('b')) cast.add(person.textContent)
+              const marks=el('details').children
+              check(marks.length===(i===3?3:4),'detail count')
+              for (const mark of marks){
+                mark.click()
+                check(mark.getAttribute('aria-pressed')==='true','detail selection')
+                landmarks.add(mark.textContent)
+                await next()
+              }
+            }
+            check(landmarks.size===19 && cast.size===12,'incomplete town')
+            tabs[0].click()
+            await wait(()=>data().first_event>0)
+            const bell=data().first_event
+            check(data().notes>0,'no bell scheduled')
+            el('sound').click()
+            el('detail').click()
+            el('shutter').click()
+            const start=data().turn
+            await wait(()=>data().turn>start)
+            check(c.hidden && el('cast').textContent==='' && el('sound').getAttribute('aria-pressed')==='false','closed and muted')
+            el('shutter').click()
+            await wait(()=>data().turn===10)
+            validate(data().history)
+            check(data().notes===1,'extra notes after mute')
+            check(!performance.getEntriesByType('resource').some(e=>!e.name.startsWith('blob:')),'external request')
+            const base=[entry,draw,bell]
+            if (!editor) return base
+            el('edit').click()
+            select(3)
+            check(el('proof').value.includes('new Legion build') && data().turn===10 && inspect(0)===initial,'unsupported choice')
+            select(1); el('cancel').click()
+            await next()
+            check(c.edition.count===1 && el('proof').value.includes('Canceled') && data().turn===10,'cancel')
+            select(1)
+            await wait(()=>c.edition.count===2)
+            check(inspect(1)!==initial,'old code')
+            const recovery=c.edition.latency,times=[]
+            let frame=0
+            for (let i=0;i<12;i++){
+              const start=performance.now()
+              select(i%2?2:0)
+              await next()
+              frame=Math.max(frame,performance.now()-start)
+              await wait(()=>c.edition.count===i+3)
+              times.push(c.edition.latency)
+            }
+            check(inspect(2)!==initial,'second edit')
+            el('edit').click()
+            await wait(()=>data().edited>0)
+            const changed=data().edited
+            check(el('cast').textContent.includes('Brace the boxes'),'new work missing')
+            el('edit').click()
+            el('undo').click()
+            await wait(()=>c.edition.count===15 && data().turn===0)
+            check(inspect(0)===initial,'undo')
+            el('again').click()
+            await wait(()=>data().turn===1)
+            check(data().history.length===2,'wrong restart')
+            check(!performance.getEntriesByType('resource').some(e=>!e.name.startsWith('blob:')),'external build')
+            return [...base,first,recovery,frame,changed,...times]
+          }
+          run().then(done,e=>done(e.message))
+        """,mode=='harbor')
+        if not isinstance(result,list) or len(result)!=(19 if mode=='harbor' else 3):
+            raise ValueError(mode+' failed: '+str(result))
+        times=[timing(x,12000 if i==6 else 5000,'Harbor latency budget') for i,x in enumerate(result)]
+        print(name,version,mode,'PASS ms: reset, first draw, first event',times[:3],flush=True)
+        if len(times)>3:
+            print(name,'build ms: cold, recovery, max frame wait, edited work, warm min/median/max',
+                  times[3:7],min(times[7:]),statistics.median(times[7:]),max(times[7:]),flush=True)
+
+
 def matrix(case: Callable[[BrowserSession, str], None], *, safari_only: bool = False) -> None:
     failed: list[str] = []
     for name in (['Safari'] if safari_only else ['Chrome', 'Firefox', 'Safari']):
@@ -1405,6 +1567,14 @@ def matrix(case: Callable[[BrowserSession, str], None], *, safari_only: bool = F
 
 
 def main() -> None:
+    if sys.argv[1:] in (['--harbor'], ['--harbor','--safari-only']):
+        for build in (['bun','run','press'], ['bun','bin/harbor.ts','--test-visit'], ['bun','run','harbor']):
+            _ = subprocess.run(build,cwd=ROOT,check=True,timeout=20)
+        def port(session: BrowserSession, name: str) -> None:
+            press(session,name)
+            harbor(session,name)
+        matrix(port, safari_only='--safari-only' in sys.argv)
+        return
     if sys.argv[1:] in (['--press'],['--press-matrix'],['--press-matrix','--safari-only']):
         _ = subprocess.run(['bun','run','press'],cwd=ROOT,check=True,timeout=20)
         if sys.argv[1:]==['--press']:

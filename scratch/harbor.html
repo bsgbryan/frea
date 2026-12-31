@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brindle · The last fruit boat</title>
+<style>
+:root{--ink:#152f39;--teal:#14635d;--paper:#fff5df;--rule:#dacdb3;--orange:#ecaf54}
+*{box-sizing:border-box}
+body{margin:auto;padding:clamp(14px,2.8vw,54px);max-width:1620px;height:100dvh;display:flex;flex-direction:column;justify-content:center;gap:clamp(10px,2.8vh,22px);background:#183740;color:var(--ink);font:16px/1.35 system-ui}
+header,nav,footer,#outlook,#tools,#beats,.person,.row{display:flex;align-items:center}
+header,footer,#outlook,.row{justify-content:space-between}
+header,footer{color:var(--paper);gap:16px}
+h1,h2,p{margin:0}
+h1,h2{font:normal clamp(24px,3.7vw,56px)/1.12 Georgia,serif}
+h1{display:flex;align-items:center;gap:15px}h1 em{color:#f5cb86;font-size:.57em;border-left:1px solid #699391;padding-left:15px}
+h1 svg{width:1em;height:1em;fill:#fac974}
+h2{font-size:clamp(23px,2.35vw,36px)}
+button,select{color:inherit;font:inherit;cursor:pointer;border:1px solid #73918e;background:transparent;padding:.44em .75em;border-radius:8px}
+button:disabled{opacity:.6;cursor:default}
+button:focus-visible,select:focus-visible{outline:3px solid #eb9451;outline-offset:2px}
+header button:hover,#edit:hover,header button[aria-pressed=true]{background:#33615d}
+header button{font-size:.9em}
+#tools{gap:8px}
+#places{padding-bottom:1px;gap:10px;justify-content:space-between}
+#places button{color:#cee1d8;flex:1;border:0;font-weight:600;padding:10px 3px}
+#places button::before{content:attr(data-index);font:italic .94em Georgia;color:#8ebdb8;margin-right:.6em}
+#places button:hover{background:#2e5658}
+#places button[aria-pressed=true]{background:var(--paper);color:var(--ink)}
+#places button[aria-pressed=true]::before{color:#ae482d}
+main{min-height:320px;max-height:60vw;flex:1;display:grid;grid-template-columns:minmax(0,1fr) clamp(290px,26vw,430px);gap:clamp(10px,1.4vw,24px)}
+article,aside{border-radius:16px}
+article{display:grid;grid-template-rows:minmax(0,1fr) auto;background:#102931}
+figure{margin:0;container-type:size;display:grid;place-items:center}
+canvas{height:auto;width:min(100cqw,174.07cqh);border-radius:12px}
+#closed{color:var(--paper);font:italic clamp(17px,2vw,28px) Georgia;text-align:center}
+#outlook{color:var(--paper);font-size:.95em;padding:12px 18px;gap:12px}
+#signal{font:italic 1.23em Georgia;color:#f8d785}
+#beats{margin-left:auto;gap:4px}
+#beats i{display:block;width:clamp(10px,1.5vw,24px);height:5px;background:#446874;border-radius:2px}
+#beats .on{background:#f4bc63}
+aside{background:var(--paper);display:flex;flex-direction:column;justify-content:center;padding:clamp(14px,2vw,32px)}
+aside section{display:flex;flex-direction:column;gap:clamp(8px,1.5vh,22px)}
+aside button,select{border-color:#bbac8e}
+aside button:hover,aside button[aria-pressed=true]{color:white;background:var(--teal)}
+.person{gap:10px;padding:10px 0;border-bottom:1px solid var(--rule)}
+.person b{display:inline-block;min-width:3em}.person i{width:.9em;height:.9em;display:inline-block;border-radius:50%;border:1.5px solid var(--ink)}
+#cast{min-height:8.1em}
+.kicker{font-size:.74em;letter-spacing:.18em;color:var(--teal);font-weight:bold;text-transform:uppercase}
+#details{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#details button,#vane{font-size:.83em;padding:.45em .1em}
+#vane{background:var(--teal);color:white;padding-inline:.7em}
+#editor{font-size:.94em}
+#editor select{width:100%}
+#build{background:var(--teal);color:white}
+#proof{font-variant-numeric:tabular-nums}
+footer{font-size:.93em;color:#c2dcd5}
+#edit{color:#f7ca7e;border:1px solid #f7ca7e;white-space:nowrap}
+[hidden]{display:none}
+@media(max-height:680px),(max-width:1000px){
+  body{padding:10px;gap:8px;font-size:14px}
+  h1{font-size:30px}
+  main{min-height:265px;grid-template-columns:minmax(0,1fr) 254px}
+  aside{padding:12px}
+  aside section{gap:7px}
+  #tools{gap:5px}
+  #places button,.person{padding:6px 0}#cast{min-height:6.9em}
+  #outlook{padding:7px 10px;font-size:.9em}
+  #editor{font-size:13px}
+}
+@media(max-height:475px){
+  body{padding:5px 10px;gap:4px;font-size:13px}
+  main{min-height:222px}
+  h1{font-size:26px}h2{font-size:21px}
+  aside{padding:8px 12px}aside section{gap:5px}
+  header button,#places button,#editor button,#editor select,#edit{padding:.25em .5em}
+  #details button,#vane{padding:.28em .2em;font-size:.9em}
+  #outlook{padding:5px 8px}
+  #tools>button{font-size:13px}
+  #editor{line-height:1.2}
+}
+@media(max-width:750px){
+  h1 em,#beats,#places button::before{display:none}
+  #places{gap:2px}#places button{font-size:12px}
+  body{padding:6px;gap:6px;font-size:13px}
+  #tools{flex-wrap:wrap;justify-content:end}
+  #outlook{padding:5px;font-size:.8em}
+}
+@media(max-width:590px){
+  header{gap:6px;flex-wrap:wrap}
+  h1{font-size:25px;gap:6px}
+  main{grid-template-columns:1fr;grid-template-rows:minmax(150px,1fr) auto;max-height:none;min-height:380px;gap:6px}
+  aside{padding:9px 14px}
+  aside section{gap:6px}
+  #cast{min-height:6em}
+  .person{padding:4px 0}
+  #tools button{padding:.4em .5em}
+  #details button{padding:.25em 0}
+  h2{font-size:20px}
+  footer{gap:6px}
+}
+</style>
+<header>
+<h1><svg aria-hidden="true" viewBox="0 0 60 60"><path d="M28 4h3v33H8zm7 9 16 24H35zM4 41h52l-9 9H13zM0 53q7-4 15 0t15 0 15 0 15 0v3q-7 4-15 0t-15 0-15 0-15 0z"/></svg>Brindle <em>The last fruit boat</em></h1>
+<div id="tools"><button id="again">Replay day</button><button id="sound" aria-pressed="false">Sound off</button><button id="detail" aria-pressed="false">Less detail</button><button id="shutter">Close view</button></div>
+</header>
+<nav id="places" aria-label="Walk around town"></nav>
+<main>
+<article>
+<figure><canvas width="1410" height="810" aria-label="The fruit boat is due"></canvas><p id="closed" hidden>The town carries on beyond the window.</p></figure>
+<div id="outlook"><output id="signal">Opening the harbor…</output><div id="beats" aria-hidden="true"></div><span id="time"></span></div>
+</article>
+<aside>
+<section id="visitor">
+<h2 id="where">Pear Arcade</h2>
+<div id="cast" aria-live="polite"></div>
+<div class="row"><span class="kicker">Look closer</span><button id="vane">Copper vane</button></div>
+<div id="details"></div>
+</section>
+<section id="editor" hidden>
+<h2>Author’s desk</h2>
+<label class="kicker" for="edition">Change the story</label>
+<select id="edition"><option value="0" data-hint="Watch the pear stall when the bell rings. What does Tavi keep doing?">Original morning</option><option value="1" data-hint="Tavi has promised to mind the door. Watch their hands at the bell.">Tavi’s promise</option><option value="2" data-hint="The kite brings news of Iva’s brother. Look at her boxes on beat five.">Iva and the kite</option><option value="3" data-hint="This would change the weather for the whole town.">Change the wind</option></select>
+<p id="choice"></p>
+<div class="row"><button id="build">Build &amp; replay</button><button id="cancel" disabled>Cancel</button><button id="undo">Undo</button></div>
+<output id="proof"></output>
+</section>
+</aside>
+</main>
+<footer><p id="hint">Follow Teo to South Quay when the bell rings. Select a detail to find it.</p><button id="edit" aria-pressed="false">Edit reading</button></footer>
+<script src="../build/harbor.js"></script>
+</html>

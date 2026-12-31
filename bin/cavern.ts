@@ -1,5 +1,5 @@
 // Frea · keep local file loading independent of access to sibling folders.
-export function inline_cavern(page: string, bundle: string, name: 'cavern' | 'crossing' | 'rhythm' | 'turns' | 'foot' | 'somewhere' | 'evening' = 'cavern') {
+export function inline_cavern(page: string, bundle: string, name: 'cavern' | 'crossing' | 'rhythm' | 'turns' | 'foot' | 'somewhere' | 'evening' | 'harbor' = 'cavern') {
   const tag = `<script src="../build/${name}.js"></script>`
   if (page.split(tag).length !== 2 || !bundle.trim() || /<\/script|<!--/i.test(bundle))
     throw new Error('Invalid standalone cavern input')

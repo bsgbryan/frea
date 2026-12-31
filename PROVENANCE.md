@@ -6,6 +6,12 @@ Production publication outside GitHub, paid or free, still requires AssemblyScri
 
 At `4aa295a` Mira (ChatGPT) recorded Bryan Maynard’s MVP direction relayed by Ada in `AGENTS.md` and `PROVENANCE.md`. Original guidance only; no change of terms.
 
+## The last fruit boat
+
+Bryan Maynard requested a local browser experiment for the larger harbor study. Mira (ChatGPT) extends Frea’s existing evening, worker, offline packaging and browser checks at `043f6cd` in `scratch/{harbor.html,harbor.ts,harbor-worker.ts,brindle.ts,harbor-view.ts,press.ts}`, `bin/{harbor,cavern}.ts`, `test/scratch/harbor.test.ts`, `test/browser.py`, `package.json`, `README.md`, `CONTINUITY.md` and this record. Original illustration, controls and checks under the existing Frea development decisions, with no new dependency, third-party assets, license change or TypeScript ECS migration.
+
+The ignored `build/harbor-visit.html` uses `target/harbor/editions/DIGEST/{town.json,visitor.wasm}` from a separately reviewed local Legion edition. The corresponding test visitor `build/harbor-test.html` uses `target/harbor/12/wasm/C.wasm` with the reviewed catalog. The ignored local `build/harbor.html` embeds the separately prepared Legion `target/harbor/{press.wasm,town.json}` and emits local Wasm in memory. The original harbor example and experiment follow Legion `b923e0b` with its subsequent harbor compiler study. Legion compiler and runtime code use the recorded MIT OR Apache-2.0 grant to the extent held. The package preserves the same embedded notice as the existing walk. No Legion source is vendored. Keep the example and test captures private and review the actual contents and rights before distribution.
+
 ## A window into Nell’s world
 
 At `c405427` Bryan Maynard authorized local browser specialization. Mira (ChatGPT) extends the existing evening scratch study and its tests in `bin/evening.ts`, `scratch/{evening,press,press-worker}.ts`, `test/scratch/press.test.ts`, `test/browser.py`, `package.json`, `README.md`, `CONTINUITY.md` and this record. Original work under the existing Frea development decisions, no new dependency, source transfer or license change. The ignored `build/press.html` locally embeds the separately built Legion `target/drop/press/press.wasm` from the compiler study at `b9fd3c6` and produces local evening Wasm in memory. Both derive from Legion’s existing compiler and gameplay under its MIT OR Apache-2.0 terms with the same embedded notice as the evening. No publication. Review actual artifacts and notices before any distribution.
