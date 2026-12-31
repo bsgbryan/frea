@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frea · A foot on uneven ground</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1200px;height:100dvh;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px;background:#091720;color:#f4edda;font:15px/1.35 system-ui;text-align:center}
+h1{font:normal clamp(21px,4vh,36px) Georgia,serif;margin:0}main{flex:1;min-height:100px;container-type:size;width:100%;display:grid;place-items:center}
+canvas{width:min(100cqw,160cqh);height:auto;touch-action:none;cursor:crosshair;border-radius:14px}section{display:flex;gap:6px 14px;align-items:center;justify-content:center;flex-wrap:wrap}
+label{display:flex;gap:5px;align-items:center}input{accent-color:#71e4ce;width:clamp(80px,11vw,142px)}button{font:inherit;padding:5px 14px;border:1px solid #70c4b7;border-radius:20px;background:#193b46;color:inherit}button:disabled{opacity:.6}#step{background:#f3c383;color:#16212d;border-color:#f3c383}output{color:#ffcf91}p{margin:0;color:#bcdbdb} :focus-visible{outline:2px solid #ffc67c}
+@media(max-height:560px),(max-width:720px){body{padding:5px;gap:4px;font-size:14px}section{gap:4px 8px}button{padding:3px 9px}}
+</style>
+<h1>A foot on uneven ground</h1>
+<main><canvas width="1120" height="700" id="scene" aria-label="Two rigid links. The brass hip moves; the ring marks the requested foot position."></canvas></main>
+<output id="state">Preparing the leg…</output>
+<section>
+<label>Hip across <input type="range" id="across" min="-1.1" max="1.1" step=".01" value="-.15"></label>
+<label>Height <input type="range" id="height" min="1" max="2.28" step=".01" value="1.48"></label>
+<label>Right bank <input type="range" id="rise" min="-.22" max=".48" step=".01" value=".26"></label>
+<label>View <input type="range" id="angle" min="-45" max="45" value="18"></label>
+<button id="step">Step</button><button id="reset">Reset</button>
+</section>
+<p>Drag the hip or use the sliders. Raise the bank mid-step. The ring is the target; a dashed line shows a miss.</p>
+<script src="../build/foot.js"></script>
+</html>

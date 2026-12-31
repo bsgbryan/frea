@@ -6,6 +6,10 @@ Production publication outside GitHub, paid or free, still requires AssemblyScri
 
 At `4aa295a` Mira (ChatGPT) recorded Bryan Maynard’s MVP direction relayed by Ada in `AGENTS.md` and `PROVENANCE.md`. Original guidance only; no change of terms.
 
+## A foot on uneven ground
+
+Bryan Maynard approved the research axiom, focused browser checks and a procedural two-link leg in Frea’s existing scratch studies. Mira (ChatGPT) extended `08f2dfd` in `AGENTS.md`, `CONTINUITY.md`, `README.md`, `PROVENANCE.md`, `package.json`, `bin/cavern.ts`, `scratch/leg.ts`, `scratch/foot.ts`, `scratch/foot.html`, `test/scratch/foot.test.ts` and `test/browser.py` with original geometry, illustration and checks; `build/foot.html` is an ignored local derivative under existing terms, with no external assets, added dependencies, production integration or new licensing boundary.
+
 ## Red crystal study
 
 Bryan Maynard approved preserving the queue-age and recovery distinctions and testing reservations, recovery and human marks. Mira (ChatGPT) extended the `90252a4` Frea study in `AGENTS.md`, `src/Yggdrasil/README.md`, `scratch/cavern.ts`, `scratch/recorder.ts`, `scratch/turns.html`, `scratch/turns.js`, `test/browser.js`, `test/browser.py`, `test/scratch/crystal.test.ts`, `README.md`, `CRYSTALS.md`, `CONTINUITY.md` and `PROVENANCE.md` under unchanged terms; original local work and ignored build derivatives, no outside assets, automatic sharing or new licensing boundary.

@@ -12,6 +12,7 @@
         "test:browsers": ".browser-tools/bin/python test/browser.py",
     "scratch": "bun ./bin/serve.ts",
     "cavern": "bun bin/cavern.ts",
+    "foot": "bun bin/cavern.ts --foot",
     "gallery": "bun build scratch/gallery.ts --target=browser --format=iife --loader .wgsl:text --outfile build/gallery.js",
     "crystal": "bun build scratch/crystal.ts --target=browser --format=iife --loader .wgsl:text --outfile build/crystal.js",
     "test": "bun run compile && bun test"

@@ -4,6 +4,8 @@ Does the captain know about the bridge because the camera can see it? No. The ho
 
 ## Where to resume
 
+**[A foot on uneven ground](README.md#a-foot-on-uneven-ground).** Bryan approved a narrow procedural movement study and the [research axiom](AGENTS.md#start-with-a-useful-reversible-step). `bun run foot` builds the offline study. Focused `bun run test:browsers --foot` passed Chrome 159.0.8154.113, Firefox 162.0.1 and Safari 27.3 on macOS 27.3 arm64 after moving the gap line behind the joint. On this M1 Max, 64 updates with pose checks took 8.2 / 9 / 8 ms respectively; wall time 17 s including driver startup and Safari cleanup. No physical contact solver, automatic gait, engine integration or change of host authority. Pause for feedback on the movement before expanding it.
+
 **Cavern paused.** Follow the [research checkpoint](CRYSTALS.md#research-checkpoint--pause-here), not the historical next steps below. Preserve the fixtures and default. Don't launch unrelated experiments when validating another study.
 
 **[Room to change your mind](CRYSTALS.md#room-to-change-your-mind)** supersedes earlier walk and recovery notes. Keep Auto unchanged. Firefox Reserve had room but only submitted 13 moving views per pass. Distinguish the first post-change submission from crossing the last submitted depth. The first matrix lost Firefox visibility during crossing; the complete `--cavern --rhythm` rerun passed all three browsers with Safari cleanup. Host checks passed. Await human marks and other-machine results. Compare direction at the camera and in consecutive submissions before inferring what a person saw.

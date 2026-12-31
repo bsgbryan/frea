@@ -11,6 +11,7 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from collections.abc import Callable
 from typing import Protocol, TypeGuard, override
 
 from selenium import webdriver
@@ -993,46 +994,126 @@ def verify(session: BrowserSession, name: str, url: str, oracle: list[list[list[
           f'max {max(samples):.2f} ms', flush=True)
 
 
+def foot(session: BrowserSession, name: str) -> None:
+    capabilities = session.capabilities
+    if not is_record(capabilities) or not isinstance(version := capabilities.get('browserVersion'), str):
+        raise ValueError('Missing browser version')
+    session.set_script_timeout(12)
+    session.set_page_load_timeout(10)
+    session.get((ROOT / 'build/foot.html').as_uri())
+    for width, height in [(830,560),(1100,760),(780,510)]:
+        session.set_window_size(width,height)
+        fit = session.execute_async_script('''
+          const done=arguments[0]
+          requestAnimationFrame(()=>requestAnimationFrame(()=>{
+            const root=document.documentElement, box=document.querySelector('canvas').getBoundingClientRect()
+            done(root.scrollHeight<=innerHeight && root.scrollWidth<=innerWidth && box.height>=100 &&
+              Math.abs(box.width/box.height-1.6)<.01 && document.querySelector('p').getBoundingClientRect().bottom<=innerHeight)
+          }))
+        ''')
+        require(fit is True,'Foot scene does not fit the resized window')
+    session.find_element('id','scene').click()
+    result = session.execute_async_script('''
+      const done=arguments[0], el=id=>document.getElementById(id), c=el('scene'), ctx=c.getContext('2d')
+      const check=(ok,reason)=>{if (!ok) throw new Error(reason)}
+      const set=(id,n)=>{el(id).value=String(n); el(id).dispatchEvent(new Event('input'))}
+      const next=()=>new Promise(requestAnimationFrame)
+      const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
+      const pose=()=>{
+        const p=c.leg
+        check(Math.abs(distance(p.hip,p.knee)-.96)<1e-9 && Math.abs(distance(p.foot,p.knee)-.84)<1e-9,'length')
+        return p
+      }
+      const pixel=(x,y)=>Array.from(ctx.getImageData(x,y,1,1).data)
+      const joint=(x,y)=>{const [r,g,b,a]=pixel(x,y);return a===255 && g>205 && b>185 && r<190}
+      async function run(){
+        check(Math.abs(pose().hip.x)<.03 && pose().hip.y===1,'pointer')
+        el('reset').click()
+        set('angle',0)
+        check(joint(445,535) && pose().foot.x===-.56,'planted pixel')
+        const start=performance.now()
+        for (let i=0;i<64;i++) {
+          set('across',-.6+i/100)
+          check(pose().foot.x===-.56 && pose().foot.y===0,'slipped')
+        }
+        const elapsed=performance.now()-start
+        set('across',-.56); set('height',2.28)
+        check(!pose().reachable && Math.abs(pose().miss-.48)<1e-9,'unreachable geometry')
+        check(el('state').value.includes('Out of reach'),'unreachable message')
+        check(joint(445,442) && !joint(445,535),'unreachable pixels')
+        el('reset').click(); el('step').click(); await next(); el('reset').click(); await next()
+        check(!el('step').disabled && pose().progress===0 && pose().from===-.56,'cancel')
+        el('step').click()
+        while(pose().progress<.35) await next()
+        const before=pose()
+        set('rise',.48)
+        const after=pose()
+        check(after.target.y>before.target.y && after.target.x===before.target.x,'terrain ignored')
+        while(el('step').disabled) await next()
+        check(pose().reachable && pose().foot.x===.56 && pose().foot.y===.48 && el('state').value.includes('right bank'),'landing')
+        el('step').click()
+        while(el('step').disabled) await next()
+        check(pose().foot.x===-.56 && pose().foot.y===0 && !performance.getEntriesByType('resource').length,'return')
+        return elapsed
+      }
+      run().then(done,e=>done(e.message))
+    ''')
+    if isinstance(result,str):
+        raise ValueError('Foot check failed: '+result)
+    print(name,version,'foot only: PASS, 64 updates and pose checks (ms)',timing(result,3000,'Foot update budget'))
+
+
+def matrix(case: Callable[[BrowserSession, str], None]) -> None:
+    failed: list[str] = []
+    for name in ['Chrome', 'Firefox', 'Safari']:
+        try:
+            fresh = name == 'Safari' and safari_guard('before') == 'closed'
+            owner = ''
+            try:
+                with launch(name) as session:
+                    if fresh:
+                        owner = safari_guard('capture')
+                        if not re.fullmatch(r'[0-9]+:[0-9]+[.][0-9]+', owner):
+                            failed.append('Safari ownership unconfirmed')
+                    case(session, name)
+            finally:
+                if name == 'Safari':
+                    if fresh and re.fullmatch(r'[0-9]+:[0-9]+[.][0-9]+', owner):
+                        state = safari_guard(owner)
+                        print('Safari automation cleanup:', state)
+                        if state != 'closed':
+                            failed.append('Safari cleanup')
+                    else:
+                        print('Safari app left alone: prior launch or ownership unconfirmed')
+        except (OSError, ValueError, WebDriverException) as error:
+            failed.append(name)
+            print(name, str(error) if isinstance(error, ValueError) else type(error).__name__)
+            if name == 'Safari' and isinstance(error, WebDriverException):
+                print('Check remote automation; quit Safari and leave it closed for SafariDriver.')
+    if failed:
+        raise SystemExit('Browser checks failed: ' + ', '.join(failed))
+
+
 def main() -> None:
+    for study, case in [('foot',foot)]:
+        if '--'+study in sys.argv:
+            if sys.argv[1:]!=['--'+study]:
+                raise SystemExit(f'Run --{study} alone; it does not cover the other studies.')
+            _ = subprocess.run(['bun','run',study],cwd=ROOT,check=True,timeout=20)
+            matrix(case)
+            return
     oracle = expected()
     prefix = '/' + secrets.token_hex(16) + '/'
     paths = {prefix + key: value for key, value in resources().items()}
     _ = subprocess.run(['bun', 'run', 'cavern'], cwd=ROOT, check=True, timeout=20)
-    failed: list[str] = []
     with ThreadingHTTPServer(('127.0.0.1', 0), handler(paths)) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            for name in ['Chrome', 'Firefox', 'Safari']:
-                try:
-                    fresh = name == 'Safari' and safari_guard('before') == 'closed'
-                    owner = ''
-                    try:
-                        with launch(name) as session:
-                            if fresh:
-                                owner = safari_guard('capture')
-                                if not re.fullmatch(r'[0-9]+:[0-9]+[.][0-9]+', owner):
-                                    failed.append('Safari ownership unconfirmed')
-                            verify(session, name, f'http://127.0.0.1:{server.server_port}{prefix}', oracle)
-                    finally:
-                        if name == 'Safari':
-                            if fresh and re.fullmatch(r'[0-9]+:[0-9]+[.][0-9]+', owner):
-                                state = safari_guard(owner)
-                                print('Safari automation cleanup:', state)
-                                if state != 'closed':
-                                    failed.append('Safari cleanup')
-                            else:
-                                print('Safari app left alone: prior launch or ownership unconfirmed')
-                except (OSError, ValueError, WebDriverException) as error:
-                    failed.append(name)
-                    print(name, str(error) if isinstance(error, ValueError) else type(error).__name__)
-                    if name == 'Safari' and isinstance(error, WebDriverException):
-                        print('Check remote automation; quit Safari and leave it closed for SafariDriver.')
+            matrix(lambda session,name: verify(session,name,f'http://127.0.0.1:{server.server_port}{prefix}',oracle))
         finally:
             server.shutdown()
             thread.join()
-    if failed:
-        raise SystemExit('Browser checks failed: ' + ', '.join(failed))
 
 
 if __name__ == '__main__':

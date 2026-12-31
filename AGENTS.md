@@ -10,6 +10,10 @@ For a handoff or next phase, read [CONTINUITY.md](CONTINUITY.md) and verify the 
 
 ## Start with a useful, reversible step
 
+**Avoid unnecessary work in the process of discovering how to build things, not only in the things we build.** Bryan Maynard approved this research axiom. Before another experiment, ask: *What decision can't we make without this evidence?* Name the smallest useful comparison and a stopping condition. Preserve findings and unanswered questions; let a real need reopen them rather than turning every discovery into another responsibility.
+
+Bryan needs to use the machine while we work. Run only the browser cases relevant to the change and its affected consumers, in all three required browsers. Keep mathematical checks on the host where sufficient. Prefer focused selectors over launching unrelated studies; identify targeted versus full validation and retain release gates.
+
 Bryan Maynard asks us to distinguish queue depth from the wait for a new intention, and resumed work from restored experience. [Measure age, response and sustained recovery separately](src/Yggdrasil/README.md#did-that-help).
 
 Prefer evidence from necessary work before adding diagnostic workloads. For cheap, bounded, reversible allowances, consider learning from actual use without delaying useful work. Keep the [limits and counterexamples](src/Yggdrasil/README.md#did-that-help) with Bryan Maynard’s approved guidance.

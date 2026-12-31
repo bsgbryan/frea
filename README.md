@@ -31,6 +31,23 @@ The install may contact the package registry. The test checks the eight corners 
 
 **Before running `bun run check` or `bun run test`, preserve anything you need in `compiled/`.** Both delete and regenerate that directory. `check` runs review, compiles AssemblyScript and checks host TypeScript. `test` recompiles and runs the Bun suite. Neither proves a shader drew the right thing. The interactive `bun run frea` also rebuilds and starts a network-facing development server using local TLS files. Don’t use it for these tests or expose it to an untrusted network.
 
+## A foot on uneven ground
+
+Can you move a hip without sliding the foot? From a prepared checkout, run:
+
+```sh
+bun run foot
+open build/foot.html
+```
+
+The standalone file works offline. Drag the brass hip, or use the keyboard-accessible sliders. Watch the knee rather than the foot. Move **Height** all the way up: the ring stays on the ground, but the ankle can't reach it. The dashed line shows what's missing. Lower the hip or choose **Reset**. Press **Step**, then raise the **Right bank** before landing. Step again to return. **View** rotates the cutaway, not the leg's constraints. Reset cancels a step; hiding the page cancels back to its starting bank.
+
+The [solver](scratch/leg.ts) intersects circles centered at the hip and the requested foot, with radii 0.96 and 0.84 scene units. Only distances from 0.12 to 1.80 are possible. Clamp the requested distance, not the bones. At coincident centers choose down; at either tangent there is a single knee. Otherwise choose the positive perpendicular in the movement plane. The solver accepts finite coordinates within ±10; the reported contact tolerance is 10⁻¹² units. Two links allow a direct answer without an iterative solver.
+
+The [viewer](scratch/foot.ts) uses Canvas 2D to project a procedural 3D terrain strip and a planar leg. The 1.8-second step requests the opposite of two fixed footholds, sampling current ground height plus a smooth arc. The foot is a point, not a shoe. An unreachable landing stays a miss. This demonstrates a changing target without authored joint poses, **not** balance, automatic footfall decisions, collision, weight transfer or a gameplay rule. Stop here until a movement decision needs more evidence. The [cavern investigation is paused](CRYSTALS.md#research-checkpoint--pause-here).
+
+`bun test test/scratch/foot.test.ts` checks known solutions, boundaries and 100,000 poses against rigid-length, reach and bend invariants (2 s host budget including the oracle). `bun run test:browsers --foot` runs only the standalone walk after browser setup steps 1–2 below, without a server, Legion fixture or crystal builds. It checks pixels, controls, resizing, repeated updates, cancellation and a terrain change during a step. The 64-update budget of 3 s measures synchronous redraw requests and pose checks, not scanout.
+
 ## A crystal on the table
 
 How many times do we need to cut a crystal to put three of them on a table? From a prepared Frea checkout on macOS, build the viewer and open it in a WebGPU browser:
